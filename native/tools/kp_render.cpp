@@ -2,7 +2,7 @@
 // without a phone. Needs EGL + OpenGL ES 3 (Mesa's software renderer will do).
 //
 //   kp_render OUT.ppm [--in FRAME.rgbx --size 720x484] [--view 2400x1080] [--aspect 4:3|16:9]
-//             [--fit fit|stretch|crop] [--scale 1.0] [--stereo [--eye 0.0] [--offset 0.0,0.0]] [--gain 1]
+//             [--fit fit|stretch|crop] [--scale 1.0] [--stereo [--eye 0.0] [--offset 0.0,0.0] [--depth 0.0]] [--gain 1]
 //             [--nofeed] [--label R8] [--inset 0..1 --box X,Y,W,H --radius R]
 //
 // --stereo: the picture twice, side by side (goggles), each moved toward the middle by --eye (a fraction of the
@@ -67,6 +67,7 @@ int main(int argc, char **argv) {
       o.fit = m == "stretch" ? kp::Fit::Stretch : m == "crop" ? kp::Fit::Crop : kp::Fit::Fit;
     } else if (k == "--scale") o.scale = static_cast<float>(std::atof(v()));
     else if (k == "--stereo") o.stereo = true;
+    else if (k == "--depth") o.depth = static_cast<float>(std::atof(v()));
     else if (k == "--eye") o.eye_shift = static_cast<float>(std::atof(v()));
     else if (k == "--offset") {
       if (std::sscanf(v(), "%f,%f", &o.offset_x, &o.offset_y) != 2) return std::fprintf(stderr, "--offset takes X,Y\n"), 2;

@@ -135,6 +135,17 @@ void forward_stderr() {
 }
 }  // namespace
 
+#ifdef FPVDROID_QUEST
+// native/quest/quest_jni.cpp's way to the screen: its picture layer's size, before the Surface comes (setSurface),
+// and the headset's refresh rate.
+void quest_picture_layer(int w, int h) {
+  if (g_screen) g_screen->set_layer_size(w, h);
+}
+void quest_display_hz(float hz) {
+  if (g_screen) g_screen->set_display_hz(hz);
+}
+#endif
+
 // Native is a Kotlin object: these are its instance methods, and the second argument is that one instance
 // (unused), whatever its type is spelled as.
 extern "C" {
@@ -283,13 +294,15 @@ JNIEXPORT jstring JNICALL Java_com_fpvdroid_app_Native_latency(JNIEnv *env, jcla
 
 JNIEXPORT void JNICALL Java_com_fpvdroid_app_Native_setView(JNIEnv *, jclass, jfloat aspect, jint fit, jfloat scale,
                                                           jboolean stereo, jfloat eye_shift, jfloat offset_x,
-                                                          jfloat offset_y) {
+                                                          jfloat offset_y, jboolean headset, jfloat depth) {
   if (!g_screen) return;
   ViewOpts v;
   v.aspect = aspect > 0 ? aspect : 4.f / 3;
   v.fit = fit == 1 ? Fit::Stretch : fit == 2 ? Fit::Crop : Fit::Fit;
   v.scale = std::clamp(scale, 0.2f, 3.f);
-  v.stereo = stereo;
+  v.stereo = stereo || headset;  // the headset's layer holds both eyes' pictures, side by side
+  v.see_through = headset;
+  v.depth = headset && depth > 0 ? std::min(depth, 0.05f) : 0.f;
   v.eye_shift = std::clamp(eye_shift, -0.25f, 0.25f);
   v.offset_x = std::clamp(offset_x, -0.5f, 0.5f);
   v.offset_y = std::clamp(offset_y, -0.5f, 0.5f);

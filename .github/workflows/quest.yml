@@ -1,0 +1,73 @@
+# The Meta Quest 3 / 3S app: on every push to the quest branch (and by hand), an APK as the rolling pre-release
+# "quest-latest". Needs no secrets: it is signed with a debug key, kept in this repository's Actions cache so that a
+# newer build installs over the last one (if that key is ever lost: uninstall first).
+name: quest
+
+on:
+  push:
+    branches: [quest]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: quest-apk
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Submodules
+        run: |
+          git submodule update --init third_party/libusb third_party/wifi-sdr
+          git -C third_party/wifi-sdr submodule update --init external/devourer
+      - uses: cachix/install-nix-action@v31
+      - uses: DeterminateSystems/magic-nix-cache-action@v15
+        with:
+          use-flakehub: false
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ hashFiles('android/**/*.kts', 'android/gradle.properties') }}
+          restore-keys: gradle-
+      - uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: quest-debug-key
+      # the toolchain (Android SDK/NDK, JDK, Gradle, CMake, mipsel binutils) comes from shell.nix
+      - name: Build
+        run: nix-shell --run "scripts/build-android.sh release quest"
+      - name: Keep the APK
+        run: cp android/app/build/outputs/apk/quest/release/app-quest-release.apk fpvdroid-quest.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fpvdroid-quest
+          path: fpvdroid-quest.apk
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete quest-latest --yes --cleanup-tag || true
+          gh release create quest-latest fpvdroid-quest.apk --prerelease --target "$GITHUB_SHA" \
+            --title "Quest ($(git rev-parse --short HEAD))" \
+            --notes "fpvDROID for the Meta Quest 3 / 3S. Developer mode on, then: \`adb install -r fpvdroid-quest.apk\`"
+
+  # beside the APK, not before it: a failing test does not hold the build back
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Submodules
+        run: |
+          git submodule update --init third_party/libusb third_party/wifi-sdr
+          git -C third_party/wifi-sdr submodule update --init external/devourer
+      - uses: cachix/install-nix-action@v31
+      - uses: DeterminateSystems/magic-nix-cache-action@v15
+        with:
+          use-flakehub: false
+      - run: nix-shell --run "cd android && gradle --no-daemon testPhoneDebugUnitTest"

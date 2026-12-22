@@ -23,7 +23,7 @@ jobs:
   apk:
     runs-on: ubuntu-latest
     env:
-      APK_DIR: android/app/build/outputs/apk/release
+      APK_DIR: android/app/build/outputs/apk/phone/release
       # the release key's certificate (docs/development.md: Releases)
       RELEASE_CERT_SHA256: 0a10cad4783778bbb6e56f4b90f468e5b5185e8032d6a8f11251208969146827
     steps:
@@ -73,7 +73,7 @@ jobs:
       # carries the release key's certificate
       - name: Check the signing key
         run: |
-          certs=$(nix-shell --run '"$ANDROID_HOME"/build-tools/35.0.1/apksigner verify --print-certs "$APK_DIR/app-release.apk"')
+          certs=$(nix-shell --run '"$ANDROID_HOME"/build-tools/35.0.1/apksigner verify --print-certs "$APK_DIR/app-phone-release.apk"')
           echo "$certs"
           if ! grep -qx "Signer #1 certificate SHA-256 digest: $RELEASE_CERT_SHA256" <<< "$certs"; then
             echo "::error::The APK is not signed with the release key (certificate SHA-256 $RELEASE_CERT_SHA256)"
@@ -84,7 +84,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          cp "$APK_DIR/app-release.apk" fpvdroid-main.apk
+          cp "$APK_DIR/app-phone-release.apk" fpvdroid-main.apk
           short=$(git rev-parse --short HEAD)
           {
             echo "APK built from \`main\` at ${short}:"
@@ -122,6 +122,6 @@ jobs:
             echo
             echo "Install: download \`fpvdroid.apk\` and open it on the phone."
           } > notes.md
-          cp "$APK_DIR/app-release.apk" fpvdroid.apk
+          cp "$APK_DIR/app-phone-release.apk" fpvdroid.apk
           gh release create "$tag" fpvdroid.apk --draft --target "$GITHUB_SHA" --title "fpvDROID $ver" \
             --notes-file notes.md

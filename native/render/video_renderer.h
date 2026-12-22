@@ -36,6 +36,10 @@ struct ViewOpts {
                            // the viewport's width
   float offset_x = 0;      // both windows and their pictures moved right (+) or left (-), a fraction of the width
   float offset_y = 0;      // both moved up (+) or down (-), a fraction of the viewport's height
+  // stereo only (the headset, native/quest):
+  float depth = 0;         // the simple 3D: how far each eye's picture is moved outward at its top, as a fraction of
+                           // the picture's width (depth_at says how much of it a row gets). 0: flat
+  bool see_through = false;  // what no picture covers is left clear (alpha 0), not black: the room shows there
   bool operator==(const ViewOpts &) const = default;
 };
 
@@ -63,6 +67,12 @@ struct Scene {
 // Where a picture lands in the window `win`, both in pixels from the viewport's top left (it may reach outside
 // the window: Crop, scale > 1). Pure arithmetic.
 Rect layout(const Rect &win, float aspect, Fit fit, float scale);
+
+// The simple 3D: how much of ViewOpts::depth the row at `y` (0 the picture's top .. 1 its foot) gets. A camera that
+// flies level sees the ground come nearer from the horizon down, and on flat ground 1/distance, which is what the
+// eyes' disparity goes by, falls in a straight line with the row: 1 down to the horizon, then to 0 at the foot,
+// with the bend at the horizon rounded. It is a guess from the row alone: nothing in the picture is measured.
+float depth_at(float y);
 
 class VideoRenderer {
 public:
@@ -97,11 +107,12 @@ private:
   // A shader program and its uniforms
   struct Program {
     unsigned id = 0;
-    int rect = -1, size = -1, gain = -1, alpha = -1, bicubic = -1, clip = -1, radius = -1;
+    int rect = -1, size = -1, gain = -1, alpha = -1, bicubic = -1, clip = -1, radius = -1, depth = -1;
   };
   // Where a picture goes: its rectangle in clip space, its window in framebuffer pixels, the window's corners
   struct Place {
     float rect[4], clip[4], radius;
+    float depth = 0;  // ViewOpts::depth, signed by the eye: + the left's
   };
   static Program make_program(bool layered);
   void quad(const Program &p, const Place &at, unsigned tex, int tex_w, int tex_h, float gain, float alpha,

@@ -126,6 +126,22 @@
     <string name="vertical_offset">Vertical offset</string>
     <string name="vertical_offset_detail">Moves both pictures down or up</string>
 
+    <!-- on a headset (the Quest build), in place of Size, Screen brightness and Goggles -->
+    <string name="vr_passthrough">Passthrough</string>
+    <string name="vr_passthrough_detail">See the room around the picture. Turn off if the picture stutters</string>
+    <string name="vr_pinned">Pin in the room</string>
+    <string name="vr_pinned_detail">The screen stays where you are looking now. Off, it moves with your head</string>
+    <string name="vr_screen_size">Screen size</string>
+    <string name="vr_degrees">%1$d° of your view</string>
+    <string name="vr_distance">Distance</string>
+    <string name="vr_metres">%1$.1f m</string>
+    <string name="vr_3d">Simple 3D</string>
+    <string name="vr_3d_detail">An effect, not measured: the ground comes nearer, the sky moves back</string>
+    <string name="vr_3d_amount">3D strength</string>
+    <string name="vr_record_detail">Or press A on the right controller</string>
+    <string name="vr_record_stop">Stop</string>
+    <string name="vr_close_menu">Close menu</string>
+
     <!-- ======================================================================== Picture tab -->
     <string name="comb_filter">Analog: Comb filter</string>
     <string name="comb_filter_detail">A sharper picture with no rainbow fringes on text and fine detail. Off saves processing</string>

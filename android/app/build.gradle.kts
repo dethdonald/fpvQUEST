@@ -54,7 +54,20 @@ android {
             }
         }
     }
-    buildFeatures { buildConfig = true }
+    // phone: the app as it is; quest: the Meta Quest app (src/quest, native/quest), installed beside it
+    flavorDimensions += "device"
+    productFlavors {
+        create("phone") { dimension = "device" }
+        create("quest") {
+            dimension = "device"
+            applicationIdSuffix = ".quest"
+            externalNativeBuild { cmake { arguments += "-DFPVDROID_QUEST=ON" } }
+        }
+    }
+    buildFeatures {
+        buildConfig = true
+        prefab = true   // the OpenXR loader (quest)
+    }
     externalNativeBuild {
         cmake {
             path = file("../../native/CMakeLists.txt")
@@ -89,7 +102,7 @@ android {
         unitTests {
             isIncludeAndroidResources = true
             all { test ->
-                // MenuScreenshotTest writes its PNGs here (gradle testDebugUnitTest -Pshots=/some/dir). Gradle does
+                // MenuScreenshotTest writes its PNGs here (gradle testPhoneDebugUnitTest -Pshots=/some/dir). Gradle does
                 // not know of them as an output, so with -Pshots the tests run even when nothing has changed.
                 (findProperty("shots") as String?)?.let {
                     test.systemProperty("fpvdroid.shots", it)
@@ -108,6 +121,7 @@ android {
 }
 
 dependencies {
+    "questImplementation"("org.khronos.openxr:openxr_loader_for_android:1.1.63")
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.robolectric:robolectric:4.17")
     robolectricSdk("org.robolectric:android-all-instrumented:15-robolectric-13954326-i7") { isTransitive = false }

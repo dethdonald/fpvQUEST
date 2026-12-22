@@ -43,6 +43,22 @@ APKs from before version 0.1.0 were each signed with a different key. If one of 
 fpvDROID you built yourself, uninstall it first (its settings go with it). An older kepyur build is a separate app
 and stays installed until you remove it.
 
+## On a Meta Quest 3 / 3S
+
+The Quest build shows the picture on a screen in front of you, with the same radio, decoder and menu. It is new and has
+**not been tried on a headset yet**. Use it to watch, not to fly by.
+
+1. Turn on developer mode for the headset, and install `fpvdroid-quest.apk` (`adb install -r fpvdroid-quest.apk`, or
+   SideQuest). It is under Unknown Sources as **fpvDROID VR**.
+2. Plug the adapter into the headset's USB-C port and allow it when asked.
+3. For the menu, pinch with your left hand, palm toward you, or press the left controller's menu button. A on the right
+   controller starts and stops a recording.
+
+On the **View** tab: **Passthrough** (the room around the picture; off, it is black, and more of the processor is left
+for decoding), **Pin in the room** (the screen stays put; off, it moves with your head), its size and distance, and
+**Simple 3D**: an effect that brings the ground nearer and moves the sky back. It guesses by height in the picture alone,
+so it looks right over open ground and wrong indoors or in a steep bank. It is off to begin with and adds no delay.
+
 ## Watching
 
 1. Plug the adapter into the phone and open fpvDROID. When Android asks whether the app may use the adapter,

@@ -29,6 +29,31 @@ the project's key ([Releases](#releases)): a release for each version, and the r
 put one of those over it, or it over one of those, uninstall first (`adb uninstall com.fpvdroid.app`). Builds
 from before the rename are `com.kepyur.app`, a separate app that stays installed beside it until uninstalled.
 
+## On the Quest
+
+The `quest` flavour (`android/app/src/quest`, `native/quest`, with `-DFPVDROID_QUEST=ON`) is the same app in an immersive
+OpenXR scene. The scene, the menu gesture and the refresh rule come from [kepyur](https://github.com/gilankpam/kepyur)'s
+Quest build. **None of it has been run on a headset yet**: it has been type-checked, and its arithmetic and its drawing
+tested on a PC.
+
+- **Layers.** Up to four, which the headset's compositor reads itself: passthrough (`XR_FB_passthrough`), the left eye's
+  screen, the right eye's, and the overlay. The two eyes' screens are the halves of one Android-surface swapchain
+  (3840 x 1080) that `Screen` draws on as it does for phone goggles (`ViewOpts::stereo`), clear beside the picture
+  (`see_through`). The overlay is the closed menu (`MenuView`'s status line and info section), drawn by a
+  `Presentation` on a virtual display.
+- **Presents.** `Screen::set_layer_size` says the surface is a layer: never front-buffer drawing (the compositor may
+  read the buffer at any time), and strips go up at most once a refresh.
+- **The menu** is a 2D window (`QuestMenuActivity`) with a `MenuView` of its own; `MainActivity.menu` is that one while the
+  window is up. It opens with the left hand's pinch, palm toward the eyes, or the left controller's menu button. A on the
+  right controller records.
+- **Pin in the room** puts the screen in LOCAL space, upright, where the head looked when it was switched on
+  (`view_place.hpp`); recentring the headset puts it in front again.
+- **Simple 3D** (`ViewOpts::depth`, `depth_at`): each eye's picture is moved outward by an amount that depends on the row
+  alone, all of it from the top down to a horizon at 35 %, none at the foot. On flat ground seen by a level camera,
+  disparity does fall in a straight line with the row; everywhere else (indoors, in a bank, a tree in front) it is wrong,
+  and it is an effect, not depth. It costs one shift in the shader and no delay. HDZero's OSD is not moved. The eyes'
+  two skies are never more than 45 mm apart (`Headset.kt`), so that they need not turn outward.
+
 ## The app
 
 The picture fills the screen. The menu lies over a black screen, with the picture moved into a small preview
@@ -1636,7 +1661,8 @@ git submodule update --init third_party/libusb third_party/wifi-sdr
 git -C third_party/wifi-sdr submodule update --init external/devourer
 nix-shell
 scripts/build-desktop.sh      # build/desktop/kp_replay, kp_live, kp_sim, kp_gen (+ kp_render with EGL / GLES 3)
-scripts/build-android.sh      # android/app/build/outputs/apk/debug/app-debug.apk (release: see Releases)
+scripts/build-android.sh      # android/app/build/outputs/apk/phone/debug/app-phone-debug.apk (release: see Releases)
+scripts/build-android.sh release quest   # .../apk/quest/release/app-quest-release.apk (On the Quest)
 scripts/build-web.sh          # build/web/site; serve it with: node web/serve.mjs (http://localhost:8080)
 ```
 
@@ -1662,8 +1688,8 @@ switch, unplugging, the background; every menu control down to the call it makes
 to PNG files, with a transparent background where the picture shows through.
 
 ```sh
-cd android && gradle testDebugUnitTest                                                               # everything
-cd android && gradle testDebugUnitTest --tests com.fpvdroid.app.MenuScreenshotTest -Pshots=/tmp/menu   # /tmp/menu/*.png
+cd android && gradle testPhoneDebugUnitTest                                                          # everything
+cd android && gradle testPhoneDebugUnitTest --tests com.fpvdroid.app.MenuScreenshotTest -Pshots=/tmp/menu   # /tmp/menu/*.png
 ```
 
 ## Releases

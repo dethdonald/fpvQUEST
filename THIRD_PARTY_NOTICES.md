@@ -38,3 +38,12 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
+
+## kepyur's Quest build
+
+`native/quest` and `android/app/src/quest` are built on [kepyur](https://github.com/gilankpam/kepyur)'s (GPL-2.0), which
+has the scene from its author's kestrel-gnd.
+
+## OpenXR loader (Quest build only)
+
+`org.khronos.openxr:openxr_loader_for_android`, Copyright (c) The Khronos Group Inc., Apache License 2.0 or MIT.

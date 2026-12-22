@@ -77,8 +77,9 @@ enum class SampleRate(val rateSel: Int, val fallsBack: Boolean, val msps: Int, v
 }
 
 /** Everything the menu sets, kept across launches: each is read when this is made, and kept as soon as it is set. */
-class Settings(private val prefs: SharedPreferences) {
-    constructor(ctx: Context) : this(ctx.getSharedPreferences("settings", Context.MODE_PRIVATE))
+class Settings(private val prefs: SharedPreferences, /** The app is on a headset ([Headset]). */ val headset: Boolean = false) {
+    constructor(ctx: Context, headset: Boolean = false) :
+        this(ctx.getSharedPreferences("settings", Context.MODE_PRIVATE), headset)
 
     /** Every setting kept, by its key: for a bug report ([AppLogs]). */
     fun all(): Map<String, Any?> = prefs.all.toSortedMap()
@@ -109,6 +110,13 @@ class Settings(private val prefs: SharedPreferences) {
     var eyeOffsetY by pref("eye_offset_y", 0f)               // both down .. up: ±EYE_OFFSET_Y_MAX of the height
     var brightnessSet by pref("brightness_set", false)       // false: the phone's own brightness
     var brightness by pref("brightness", 1f)                 // when it is not: 0..1 along the slider (pictureBrightness)
+    // headset (the Quest build): the screen it shows the picture on
+    var passthrough by pref("vr_passthrough", true)          // the room around the picture, else black
+    var pinned by pref("vr_pinned", false)                   // the screen left where it was put, else fixed to the head
+    var screenDeg by pref("vr_screen_deg", Headset.SIZE)     // how wide the 16:9 screen is in the view (degrees)
+    var screenM by pref("vr_distance_m", Headset.DISTANCE)   // how far it is (m)
+    var depth3d by pref("vr_3d", false)                      // the simple 3D
+    var depthAmount by pref("vr_3d_amount", 0.5f)            // ... how much of it, 0..1
     // picture
     var comb by pref("luma_comb", true)                      // the comb filter ("luma_comb" is where installs have it)
     var smoothLines by pref("smooth_lines", true)
@@ -154,6 +162,7 @@ class Settings(private val prefs: SharedPreferences) {
         PictureOpts(comb, smoothLines, holdTorn, strips = !vsync, autoLevels = autoLevels, noiseFilter = noiseFilter)
     /** How the picture is laid out ([Engine.setView]): with goggles, at their own size and lined up with their lenses. */
     val view: ViewOpts get() {
+        if (headset) return ViewOpts(aspect, fit, 1f, headset = Headset3d(if (depth3d) Headset.eyeShift(this) else 0f))
         if (!goggles) return ViewOpts(aspect, fit, scale)
         val lenses = Goggles(eyeSpacing * EYE_SHIFT_MAX, eyeOffsetX * EYE_OFFSET_X_MAX, eyeOffsetY * EYE_OFFSET_Y_MAX)
         return ViewOpts(aspect, fit, gogglesScale, lenses)

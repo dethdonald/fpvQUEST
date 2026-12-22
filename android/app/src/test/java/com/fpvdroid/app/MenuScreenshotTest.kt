@@ -33,7 +33,7 @@ import kotlin.math.roundToInt
  * The menu is laid over black, as the screen behind it is, with a stand-in for the picture where the preview is
  * (on the phone the native screen draws the real one there, through the hole in the rail's panel).
  *
- *   gradle testDebugUnitTest --tests com.fpvdroid.app.MenuScreenshotTest -Pshots=/some/dir
+ *   gradle testPhoneDebugUnitTest --tests com.fpvdroid.app.MenuScreenshotTest -Pshots=/some/dir
  *
  * Without -Pshots the PNGs go to app/build/menu-shots.
  */

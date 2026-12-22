@@ -1,0 +1,57 @@
+// From kepyur (native/quest), GPL-2.0, which has it from kestrel-gnd (platform/quest), by its author.
+#pragma once
+// The Quest's screen: OpenXR, a 16:9 screen fixed to the head (VIEW space), as goggles show a picture, or left where
+// it was put in the room (LOCAL space).
+// Under, the picture: an Android-surface swapchain the app's Screen draws into (Native.setSurface), the left eye's
+// screen in its left half and the right eye's in its right (ViewOpts::stereo), each eye shown its own. Clear where
+// there is no picture (see_through). Over it, the overlay: another, which a VirtualDisplay showing the phone's
+// own views draws into (QuestActivity). The compositor reads both itself: no frame of ours copies.
+//
+// One thread makes it and calls frame(); set_view, follow_video and take_menu from any thread.
+#include <jni.h>
+
+#include <memory>
+
+namespace quest {
+
+struct View {
+    bool passthrough = false;   // the room around the picture, else black
+    bool pinned = false;        // the screen stays where it was put, else it goes with the head
+    float size_deg = 55;        // how wide the 16:9 screen is in the view
+    float distance_m = 1.2f;
+};
+
+constexpr int kEyeW = 1920, kEyeH = 1080;   // an eye's screen, and the overlay
+
+class XrScreen {
+  public:
+    XrScreen();
+    ~XrScreen();   // on the thread that made it, attached to the JVM
+    // OpenXR for the activity: false (logged) if it, or a surface swapchain, cannot be had.
+    bool init(JavaVM* vm, jobject activity);
+    // The two layers' Surfaces (global refs), made by init: 2 kEyeW x kEyeH, kEyeW x kEyeH.
+    jobject picture_surface() const;
+    jobject overlay_surface() const;
+    // One frame: the runtime's events, then the layers. False once the session is over (the user
+    // quit the app) or failed. Sleeps 10 ms while the session is not running (Home, headset off).
+    bool frame();
+    // From the next frame. Newly pinned: where the head looks then.
+    void set_view(const View& v);
+    // The camera's rate (pictures a second, 0: not known): the headset's refresh follows it.
+    void follow_video(int fps);
+    // The headset's refresh rate now (0 before the first frame).
+    float refresh_hz() const;
+    // The left hand pinched with its palm toward the eyes, or the left controller's menu button:
+    // true once per gesture or press.
+    bool take_menu();
+    // The right controller's A button: true once per press.
+    bool take_record();
+    // Whether the headset has passthrough; fixed once init has returned.
+    bool passthrough_available() const;
+
+  private:
+    struct Impl;
+    std::unique_ptr<Impl> d_;
+};
+
+}  // namespace quest

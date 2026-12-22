@@ -34,7 +34,7 @@ pull_logs() {
 case "${1:-}" in
   pair) adb pair "$2" "$3" ;;
   connect) adb connect "$2"; adb devices ;;
-  install) "$ROOT/scripts/build-android.sh" && adb install -r "$ROOT/android/app/build/outputs/apk/debug/app-debug.apk" ;;
+  install) "$ROOT/scripts/build-android.sh" && adb install -r "$ROOT/android/app/build/outputs/apk/phone/debug/app-phone-debug.apk" ;;
   usbtest)
     adb shell rm -f "$APP_LOG" || true
     adb logcat -c || true

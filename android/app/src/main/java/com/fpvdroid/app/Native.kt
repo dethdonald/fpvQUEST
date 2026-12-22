@@ -147,7 +147,13 @@ data class PictureOpts(
  * shown at, [fit] Settings.FIT, STRETCH or CROP, [scale] its size against what [fit] gives. With [goggles], twice,
  * side by side; without, once.
  */
-data class ViewOpts(val aspect: Float, val fit: Int, val scale: Float, val goggles: Goggles? = null)
+data class ViewOpts(val aspect: Float, val fit: Int, val scale: Float, val goggles: Goggles? = null, val headset: Headset3d? = null)
+
+/**
+ * On a headset (the Quest build): each eye has a screen of its own, clear beside the picture. [depth]: the simple 3D,
+ * how far each eye's picture is moved outward at its top, as a fraction of its width (0: flat; [Headset.eyeShift]).
+ */
+data class Headset3d(val depth: Float)
 
 /** The two pictures lined up with the goggles' lenses, in fractions of the screen's width (offsetY: of its height). */
 data class Goggles(
@@ -192,11 +198,12 @@ object Native : Engine {
     external override fun setDisplayRefresh(hz: Float)
     override fun setView(view: ViewOpts) {
         val g = view.goggles
-        setView(view.aspect, view.fit, view.scale, g != null, g?.eyeShift ?: 0f, g?.offsetX ?: 0f, g?.offsetY ?: 0f)
+        setView(view.aspect, view.fit, view.scale, g != null, g?.eyeShift ?: 0f, g?.offsetX ?: 0f, g?.offsetY ?: 0f,
+            view.headset != null, view.headset?.depth ?: 0f)
     }
     /** [setView] as JNI takes it: [stereo] for goggles, the rest of them 0 without. */
     private external fun setView(aspect: Float, fit: Int, scale: Float, stereo: Boolean, eyeShift: Float, offsetX: Float,
-                                 offsetY: Float)
+                                 offsetY: Float, headset: Boolean, depth: Float)
     external override fun setBackdrop(on: Boolean, now: Boolean)
     external override fun setPreview(left: Int, top: Int, right: Int, bottom: Int, radius: Float)
     external override fun setCardLabel(label: String)

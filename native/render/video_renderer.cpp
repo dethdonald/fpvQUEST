@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <vector>
 
 #include "gl_program.h"
@@ -24,6 +25,15 @@ Rect layout(const Rect &win, float aspect, Fit fit, float scale) {
   w *= scale;
   h *= scale;
   return {win.x + (win.w - w) / 2, win.y + (win.h - h) / 2, w, h};
+}
+
+namespace {
+constexpr float kHorizon = 0.35f, kBend = 0.15f;  // depth_at's; the shader is given these too (make_program)
+}
+
+float depth_at(float y) {
+  const float t = std::clamp((y - kHorizon) / (1 - kHorizon), 0.f, 1.f);
+  return 1 - t * t * (1 + kBend) / (t + kBend);
 }
 
 namespace {
@@ -57,6 +67,7 @@ uniform float u_alpha;
 uniform int u_bicubic;
 uniform vec4 u_clip;      // the window, in framebuffer pixels from the bottom left: x0 y0 x1 y1
 uniform float u_radius;   // its corners' radius, pixels
+uniform float u_depth;    // the simple 3D (ViewOpts::depth), + for the left eye, - for the right
 #ifdef LAYERED
 uniform sampler2D u_layer;  // of the picture's size, each pixel clear (0, 0, 0, 0) or opaque
 #endif
@@ -93,12 +104,19 @@ float inside() {
 void main() {
   float a = inside();
   if (a <= 0.0) discard;
-  vec3 c = u_bicubic != 0 ? bicubic(v_uv) : texture(u_tex, v_uv).rgb;
+  vec2 uv = v_uv;
+  float cover = 1.0;   // how much of this pixel the picture reaches: with depth its sides lean outward or inward
+  if (u_depth != 0.0) {
+    float t = clamp((uv.y - HORIZON) / (1.0 - HORIZON), 0.0, 1.0);
+    uv.x += u_depth * (1.0 - t * t * (1.0 + BEND) / (t + BEND));
+    cover = clamp(min(uv.x, 1.0 - uv.x) / max(fwidth(v_uv.x), 1e-6) + 0.5, 0.0, 1.0);
+  }
+  vec4 c = vec4(u_bicubic != 0 ? bicubic(uv) : texture(u_tex, uv).rgb, 1.0) * cover;
 #ifdef LAYERED
-  vec4 l = texture(u_layer, v_uv);
-  c = c * (1.0 - l.a) + l.rgb;
+  vec4 l = texture(u_layer, v_uv);   // not moved: an OSD stays in the screen's own plane, before the picture
+  c = c * (1.0 - l.a) + l;
 #endif
-  o_col = vec4(c * (u_gain * a), u_alpha * a);
+  o_col = vec4(c.rgb * (u_gain * a), c.a * u_alpha * a);
 }
 )";
 
@@ -117,11 +135,15 @@ Rect lerp(const Rect &a, const Rect &b, float t) {
 
 VideoRenderer::Program VideoRenderer::make_program(bool layered) {
   Program p;
-  p.id = gl_program(kQuadVs, layered ? "#define LAYERED\n" : "", kVideoFs);
+  char defines[96];
+  std::snprintf(defines, sizeof defines, "%s#define HORIZON %.4f\n#define BEND %.4f\n", layered ? "#define LAYERED\n" : "",
+                double(kHorizon), double(kBend));
+  p.id = gl_program(kQuadVs, defines, kVideoFs);
   if (!p.id) return p;
   const auto at = [&](const char *name) { return glGetUniformLocation(p.id, name); };
   p.rect = at("u_rect"), p.size = at("u_size"), p.gain = at("u_gain"), p.alpha = at("u_alpha");
   p.bicubic = at("u_bicubic"), p.clip = at("u_clip"), p.radius = at("u_radius");
+  p.depth = at("u_depth");
   glUseProgram(p.id);
   glUniform1i(at("u_tex"), 0);
   if (layered) glUniform1i(at("u_layer"), kLayerUnit);
@@ -229,6 +251,7 @@ void VideoRenderer::quad(const Program &p, const Place &at, unsigned tex, int te
   glUniform4fv(p.rect, 1, at.rect);
   glUniform4fv(p.clip, 1, at.clip);
   glUniform1f(p.radius, at.radius);
+  glUniform1f(p.depth, at.depth);
   glBindTexture(GL_TEXTURE_2D, tex);
   glUniform2f(p.size, static_cast<float>(tex_w), static_cast<float>(tex_h));
   glUniform1f(p.gain, gain);
@@ -263,7 +286,7 @@ void VideoRenderer::paint(unsigned target, int view_w, int view_h, const ViewOpt
   glBindFramebuffer(GL_FRAMEBUFFER, target);
   glViewport(0, 0, view_w, view_h);
   if (!part) {
-    glClearColor(0, 0, 0, 1);
+    glClearColor(0, 0, 0, o.stereo && o.see_through ? 0.f : 1.f);
     glClear(GL_COLOR_BUFFER_BIT);
   }
   if (!_plain.id) return;
@@ -315,12 +338,13 @@ void VideoRenderer::paint(unsigned target, int view_w, int view_h, const ViewOpt
     if (sx1 <= sx0 || sy1 <= sy0 || r.w <= 0 || r.h <= 0) continue;
     glScissor(static_cast<GLint>(sx0), static_cast<GLint>(sy0), static_cast<GLsizei>(sx1 - sx0),
               static_cast<GLsizei>(sy1 - sy0));
-    const Place at{{2 * r.x / vw - 1, 1 - 2 * r.y / vh, 2 * (r.x + r.w) / vw - 1, 1 - 2 * (r.y + r.h) / vh},
+    Place at{{2 * r.x / vw - 1, 1 - 2 * r.y / vh, 2 * (r.x + r.w) / vw - 1, 1 - 2 * (r.y + r.h) / vh},
                    {win.x, vh - win.y - win.h, win.x + win.w, vh - win.y},
                    std::min(s.preview.radius * t, 0.5f * std::min(win.w, win.h))};
     // the card where the picture is not (bicubic only where it is enlarged: smaller, its levels do better), then
     // the picture over it, or added to it while the two cross-fade
     if (card) quad(_plain, at, _card, _card_w, _card_h, (1 - g) * card_level, 1, r.w >= _card_w);
+    if (o.stereo) at.depth = (i == 0 ? 1.f : -1.f) * std::clamp(o.depth, 0.f, 0.05f) * (1 - t);  // (the card stays flat)
     if (g > 0)
       quad(layered ? _layered : _plain, at, _tex, _tex_w, _tex_h, g * std::clamp(s.bright, 0.f, 1.f), card ? 0 : 1, true);
   }

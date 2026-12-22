@@ -199,6 +199,7 @@ class MenuView(ctx: Context, private val s: Settings, private val on: Listener) 
 
     private lateinit var spectrumPage: SpectrumPage
     private lateinit var dvrPage: DvrPage
+    private val recordButton = PillButton(ctx, "").apply { setOnClickListener { on.onRecord() } }   // headset only
 
     // view page
     private lateinit var fitRow: SettingRow
@@ -241,7 +242,14 @@ class MenuView(ctx: Context, private val s: Settings, private val on: Listener) 
             Tab.VIEW -> buildViewPage()
             Tab.PICTURE -> buildPicturePage()
             Tab.SIGNAL -> buildSignalPage()
-            Tab.DVR -> page().also { dvrPage = DvrPage(it, s, on::onDvrCount) { state.record.std } }
+            Tab.DVR -> page().also {
+                // nothing over a headset's picture can be pressed: its Record button is here (and the controller's A)
+                if (s.headset) {
+                    it.addView(SettingRow(ctx, str(R.string.record), str(R.string.vr_record_detail), recordButton))
+                    it.addView(divider(ctx))
+                }
+                dvrPage = DvrPage(it, s, on::onDvrCount) { state.record.std }
+            }
         })
         for (p in pages) card.addView(p, LayoutParams(-1, -1))
         // along the top, the whole width: a line of the status's words, in from either end as far as the tabs' and
@@ -675,10 +683,14 @@ class MenuView(ctx: Context, private val s: Settings, private val on: Listener) 
                 Slider(context, min, max, value, detent, fromDetent) { v, done ->
                     set(v)
                     row.detailView.text = words()
-                    peek(if (done) null else row)
+                    if (!s.headset) peek(if (done) null else row)   // (a headset's picture is beside the menu, not under it)
                     on.onView()
                 }.sized(dpi(216f)))
             return row
+        }
+        if (s.headset) {
+            buildHeadsetRows(p, ::sliderRow)
+            return p
         }
         sizeDivider = divider(context)
         p.addView(sizeDivider)
@@ -686,11 +698,7 @@ class MenuView(ctx: Context, private val s: Settings, private val on: Listener) 
             s.scale, 1f) { s.scale = it }
         p.addView(sizeRow)
         p.addView(divider(context))
-        // (the section is away while the menu is open: it comes with its figures as the menu closes)
-        p.addView(SettingRow(context, str(R.string.info_detail), str(R.string.info_detail_detail),
-            Segmented(context, InfoDetail.entries.map { str(it.label) }, s.infoDetail.ordinal) { i ->
-                s.infoDetail = InfoDetail.entries[i]
-            }.sized(dpi(240f))))
+        p.addView(infoRow())
         p.addView(divider(context))
         // Set: the value's row under the choice
         val brightnessRows = listOf(divider(context),
@@ -730,6 +738,40 @@ class MenuView(ctx: Context, private val s: Settings, private val on: Listener) 
         return p
     }
 
+    // (the section is away while the menu is open: it comes with its figures as the menu closes)
+    private fun infoRow() = SettingRow(context, str(R.string.info_detail), str(R.string.info_detail_detail),
+        Segmented(context, InfoDetail.entries.map { str(it.label) }, s.infoDetail.ordinal) { i ->
+            s.infoDetail = InfoDetail.entries[i]
+        }.sized(dpi(240f)))
+
+    /** The View tab's rows on a headset, in place of the phone's screen size, brightness and Goggles ([Headset]). */
+    private fun buildHeadsetRows(p: LinearLayout, slider: (Int, () -> String, Float, Float, Float, Float, Boolean, (Float) -> Unit) -> SettingRow) {
+        fun toggle(title: Int, words: Int, value: Boolean, set: (Boolean) -> Unit) = SettingRow(context, str(title), str(words),
+            Toggle(context, value) { v ->
+                set(v)
+                on.onView()
+            })
+        fun add(row: View) {
+            p.addView(divider(context))
+            p.addView(row)
+        }
+        add(toggle(R.string.vr_passthrough, R.string.vr_passthrough_detail, s.passthrough) { s.passthrough = it })
+        add(toggle(R.string.vr_pinned, R.string.vr_pinned_detail, s.pinned) { s.pinned = it })
+        add(slider(R.string.vr_screen_size, { str(R.string.vr_degrees, s.screenDeg.roundToInt()) }, Headset.SIZE_MIN, Headset.SIZE_MAX,
+            s.screenDeg, Headset.SIZE, false) { s.screenDeg = it })
+        add(slider(R.string.vr_distance, { str(R.string.vr_metres, s.screenM) }, Headset.DISTANCE_MIN, Headset.DISTANCE_MAX,
+            s.screenM, Headset.DISTANCE, false) { s.screenM = it })
+        val amount = listOf(divider(context), slider(R.string.vr_3d_amount, { str(R.string.percent, percent(s.depthAmount)) }, 0f, 1f,
+            s.depthAmount, 0.5f, false) { s.depthAmount = it })
+        add(toggle(R.string.vr_3d, R.string.vr_3d_detail, s.depth3d) {
+            s.depth3d = it
+            showRows(it, amount)
+        })
+        for (v in amount) p.addView(v)
+        showRows(s.depth3d, amount)
+        add(infoRow())
+    }
+
     private fun percent(scale: Float) = (scale * 100).roundToInt()
 
     /** The text [id] as it stands; with [args], filled in (which reads its % signs: not for text without any to fill). */
@@ -764,8 +806,10 @@ class MenuView(ctx: Context, private val s: Settings, private val on: Listener) 
         p.addView(toggle(R.string.noise_filter, R.string.noise_filter_detail, s.noiseFilter) { s.noiseFilter = it })
         p.addView(divider(context))
         maxHzRow = toggle(R.string.max_screen_hz, R.string.max_screen_hz_detail, s.maxScreenHz) { s.maxScreenHz = it }
-        p.addView(maxHzRow)
-        p.addView(divider(context))
+        if (!s.headset) {   // (a headset's refresh follows the picture's rate)
+            p.addView(maxHzRow)
+            p.addView(divider(context))
+        }
         vsyncRow = toggle(R.string.vsync, R.string.vsync_detail, s.vsync) { s.vsync = it }
         p.addView(vsyncRow)
         p.addView(divider(context))
@@ -910,7 +954,7 @@ class MenuView(ctx: Context, private val s: Settings, private val on: Listener) 
         state = new.copy(found = new.found.filter { it.mhz.isFinite() && it.mhz > 0 })   // nothing to tune otherwise
         if (standardChanged && tab == Tab.DVR) dvrPage.sync()
         statusLine.render(state, isOpen)
-        infoLine.render(state, isOpen, s.goggles, s.infoDetail)
+        infoLine.render(state, isOpen, s.goggles && !s.headset, s.infoDetail)
         if (isOpen) renderBody(state)   // closed, the rest is not on screen: open() catches it up
     }
 
@@ -958,6 +1002,8 @@ class MenuView(ctx: Context, private val s: Settings, private val on: Listener) 
             for (tile in tiles) tile.bars = tile.channel?.let { barsOn(it) } ?: 0
         }
         if (stats.text.toString() != st.stats) stats.text = st.stats
+        recordButton.isEnabled = st.record is RecordState.Ready || st.record is RecordState.Recording
+        recordButton.text = str(if (st.record is RecordState.Recording) R.string.vr_record_stop else R.string.record)
         devOptions.render(st.dev)
         spectrumPage.render(st)
     }

@@ -47,10 +47,13 @@ import kotlin.math.roundToInt
  */
 internal fun Context.dataDir(): File = getExternalFilesDir(null) ?: filesDir
 
-class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
+open class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
+    /** The app is on a headset (QuestActivity, the Quest build): the picture has a layer of its own, not this window. */
+    protected open val headset get() = false
     private val ui = Handler(Looper.getMainLooper())
-    private val engine = Engine.get()
-    private lateinit var settings: Settings
+    protected val engine = Engine.get()
+    internal lateinit var settings: Settings
+        private set
     private val words = StatusWords(this)
     private lateinit var dvr: DvrControl
     private lateinit var dev: DevTools
@@ -58,7 +61,10 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
 
     private lateinit var root: FrameLayout
     private lateinit var video: SurfaceView
-    private lateinit var menu: MenuView
+    /** The menu. On a headset the one in its window while that is up, else the closed one over the picture. */
+    internal lateinit var menu: MenuView
+    /** Every [MenuView] on show: what the app has to say goes to each. */
+    protected open fun menus(): List<MenuView> = listOf(menu)
     private lateinit var hint: PictureButton
     /**
      * The menu opened itself, because there was no picture to show and a reason to give (the adapter gone, a
@@ -119,19 +125,20 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
 
     override fun attachBaseContext(base: Context) {
         super.attachBaseContext(base)
-        drawLargerOnATablet()
+        if (!headset) drawLargerOnATablet()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        settings = Settings(this)
+        settings = Settings(this, headset)
         dvr = DvrControl(engine, Recorder.get(this), settings, ui, finished = { result ->
             if (foreground) {
                 toast(result)
                 refresh()
             }
         }, refused = { why -> toast(why ?: getString(R.string.dvr_cannot_start)) },
-            encodersFound = { menu.setDvrFormats(it) }, clipsCounted = { clips, free -> menu.setDvrClips(clips, free) },
+            encodersFound = { f -> menus().forEach { it.setDvrFormats(f) } },
+            clipsCounted = { clips, free -> menus().forEach { it.setDvrClips(clips, free) } },
             oldestDeleted = { gone, keepGb ->
                 val said = resources.getQuantityString(R.plurals.dvr_deleted_oldest, gone.count, gone.count,
                     sizeWords(resources, gone.bytes), getString(R.string.dvr_keep_gb, keepGb))
@@ -149,14 +156,17 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
         applyView()
         showChannel()
         loadOsdFont()
-        engine.setBackdrop(true, true)
+        engine.setBackdrop(!headset, true)
         buildUi()
-        dvr.findEncoders()
+        fillMenu()
         matchDisplay()   // Max screen Hz holds the display's fastest mode with or without a picture
         link = UsbLink(this, engine, this)
         handleIntent(intent)
         link.start()
     }
+
+    /** What a menu just made has to be told once: the encoders there are. */
+    protected fun fillMenu() = dvr.findEncoders()
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
@@ -339,18 +349,20 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
         val view = settings.view
         if (view == viewGiven) return
         engine.setView(view)
-        if (view.aspect != viewGiven?.aspect && ::menu.isInitialized) menu.requestLayout()   // the preview takes its shape
+        if (view.aspect != viewGiven?.aspect && ::menu.isInitialized) menus().forEach { it.requestLayout() }   // the preview takes its shape
         viewGiven = view
     }
 
     /** The picture fills the screen ([MenuView.pictureFull]), or sits in the menu's preview over the black backdrop. */
     private fun showPicture() {
+        if (headset) return   // always up, on its own layer; its brightness is the headset's
         engine.setBackdrop(!menu.pictureFull, false)
         applyBrightness()
     }
 
     /** The picture's own brightness while it fills the screen ([Settings.pictureBrightness]); the phone's in the menu. */
     private fun applyBrightness() {
+        if (headset) return
         val to = if (menu.pictureFull) settings.pictureBrightness else WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
         val lp = window.attributes
         if (lp.screenBrightness == to) return
@@ -557,6 +569,7 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
     }
 
     private fun showMenuForTrouble() {
+        if (headset) return   // no window in the pilot's face: the status line over the picture says it
         if (!::menu.isInitialized || menu.isOpen) return
         openMenu()
         menuAuto = true
@@ -618,7 +631,7 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
         }
     }
 
-    private fun refresh() {
+    protected fun refresh() {
         if (!::menu.isInitialized) return
         val running = link.state == UsbLink.State.RUNNING
         val base = if (running) radioState() else linkState()
@@ -628,7 +641,12 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
         applyView()   // the picture's shape, as the status just said it, on the system picked
         // closed, the menu still shows its status line over the picture
         menu.render(if (running && menu.showsSpectrum) st.copy(spectrum = spectrum()) else st)
+        for (m in menus()) if (m !== menu) m.render(st)
+        shown(st)
     }
+
+    /** [st] has just been put on the menu. */
+    protected open fun shown(st: MenuState) {}
 
     /** What the radio has seen of the span the Spectrum tab shows. */
     private fun spectrum(): Spectrum? {
@@ -763,6 +781,7 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
      * 60 and 120 Hz asked for 59.94 goes to 60, which neither matches nor is fast.
      */
     private fun matchDisplay() {
+        if (headset) return   // its refresh follows the picture's rate by itself (native/quest)
         val ask = refreshOverride ?: if (settings.maxScreenHz) RefreshAsk.MAX else RefreshAsk.FIELD
         holdMode(if (ask == RefreshAsk.MAX) fastestMode() else null)
         if (Build.VERSION.SDK_INT < 30) return
@@ -837,6 +856,7 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
      * was closed: an open menu can hold it at a faster one.
      */
     private fun tellRefresh() {
+        if (headset) return
         val hz = shownOn()?.mode?.refreshRate ?: return
         if (hz != toldRefresh) {
             toldRefresh = hz
@@ -861,6 +881,11 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
 
     @SuppressLint("ClickableViewAccessibility")
     private fun buildUi() {
+        if (headset) {
+            menu = MenuView(this, settings, this).apply { close() }
+            showOverlay(menu)
+            return
+        }
         root = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
         video = SurfaceView(this)
         video.holder.addCallback(object : SurfaceHolder.Callback {
@@ -906,6 +931,9 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
         setContentView(root)
     }
 
+    /** Headset only: [over], the closed menu (its status line and info section), goes over the picture's layer. */
+    internal open fun showOverlay(over: MenuView) {}
+
     private val hideHint = Runnable {
         hint.animate().alpha(0f).setDuration(450).withEndAction { hint.visibility = View.GONE }.start()
     }
@@ -918,7 +946,7 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
         ui.postDelayed(hideHint, HINT_MS)
     }
 
-    private fun openMenu() {
+    protected open fun openMenu() {
         if (menu.isOpen) return
         menuAuto = false
         ui.removeCallbacks(hideHint)
@@ -930,10 +958,15 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
         refresh()
     }
 
-    private fun closeMenu() {
+    protected open fun closeMenu() {
         if (!menu.isOpen) return
         menu.close()   // all but its status line, which stays over the picture while it has something to say
         tellRefresh()   // from here on the screen's rate is the one it flies at
+        menuClosed()
+    }
+
+    /** The menu has just gone. */
+    protected fun menuClosed() {
         menuAuto = false
         sweepOn = false
         syncSweep()   // a sweep under way gives way to the picture

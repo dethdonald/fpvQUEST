@@ -81,6 +81,16 @@ public:
     _cv.notify_one();
   }
 
+  // The windows given from now on are a headset layer's surface (native/quest), its buffers w x h, not the phone's
+  // own screen: they keep an alpha channel (ViewOpts::see_through), are never drawn into while they are shown (the
+  // headset's compositor takes a whole buffer at each of its refreshes), and strips go up at most once a refresh
+  // (set_display_hz), as nothing says when that compositor takes its next.
+  void set_layer_size(int w, int h) {
+    std::lock_guard<std::mutex> l(_m);
+    _layer_w = w;
+    _layer_h = h;
+  }
+
   // Decode thread: copy and go. The frame's new lines into the picture in hand: all of them, or with low latency a
   // strip of it (Frame::y0, y1), the rest as it was. Up with the next present. When the lines finish a picture, its
   // number (ShownRows: the DVR finds the copy made of it on the GPU by that); else 0.
@@ -246,7 +256,7 @@ private:
   static constexpr float kStaleBright = 0.6f;    // ... to this; while held (hold()) it stays up, only dimmed
 
   // Under _m: front-buffer drawing is asked for ...
-  bool front_asked() const { return _front_wanted && _front_allowed; }
+  bool front_asked() const { return _front_wanted && _front_allowed && _layer_w <= 0; }
   // ... and where that is not what EGL was last started for (egl_up), it is started again. Not on a phone whose EGL
   // has no way to it: nothing would change.
   void front_changed() {
@@ -310,6 +320,10 @@ private:
   // until then go up with it.
   double present_due() const {
     if (!_have || !_pending_strips || !_align || _front.on() || _stop || _win_next_set || _rebuild) return 0;
+    if (_layer_w > 0) {
+      const float hz = _display_hz;
+      return _presented_t + 1.0 / (hz > 0 ? hz : 90.f);
+    }
     const double margin = _margin_us * 1e-6;
     double deadline, to_display;
     return _timing.composition_after(now_s() + margin, deadline, to_display) ? deadline - margin : 0;
@@ -344,7 +358,8 @@ private:
   // 8-bit config at all gets its first choice.
   // want_front (front-buffer drawing): one that can be made single-buffered comes before one with a depth buffer,
   // but after opaque and no multisampling.
-  static EGLConfig pick_config(EGLDisplay dpy, bool want_front) {
+  // want_alpha (a headset's layer): one with 8 bits of alpha before an opaque one.
+  static EGLConfig pick_config(EGLDisplay dpy, bool want_front, bool want_alpha) {
     const EGLint attr[] = {EGL_SURFACE_TYPE, EGL_WINDOW_BIT, EGL_RENDERABLE_TYPE, EGL_OPENGL_ES3_BIT,
                            EGL_RED_SIZE, 8, EGL_GREEN_SIZE, 8, EGL_BLUE_SIZE, 8, EGL_NONE};
     EGLint n = 0;
@@ -363,7 +378,7 @@ private:
       if (get(c, EGL_RED_SIZE) != 8 || get(c, EGL_GREEN_SIZE) != 8 || get(c, EGL_BLUE_SIZE) != 8) continue;
       const EGLint a = get(c, EGL_ALPHA_SIZE);
       const int cost = (get(c, EGL_SAMPLE_BUFFERS) != 0 || get(c, EGL_SAMPLES) > 0 ? 100 : 0) +
-                       (a == 0 ? 0 : a == 8 ? 10 : 20) + (get(c, EGL_DEPTH_SIZE) != 0 ? 2 : 0) +
+                       (want_alpha ? (a == 8 ? 0 : 50) : a == 0 ? 0 : a == 8 ? 10 : 20) + (get(c, EGL_DEPTH_SIZE) != 0 ? 2 : 0) +
                        (get(c, EGL_STENCIL_SIZE) != 0 ? 1 : 0) +
                        (want_front && !FrontBuffer::config_can(dpy, c) ? 4 : 0);
       if (cost < best_cost) best = c, best_cost = cost;
@@ -383,12 +398,14 @@ private:
       KP_LOGE("screen: no EGL display (0x%x)", eglGetError());
       return false;
     }
+    bool layer;
     {
       std::lock_guard<std::mutex> l(_m);  // what this start of EGL is for: front_changed asks for another
+      layer = _layer_w > 0;
       _front_possible = FrontBuffer::available(_dpy);
       _front_built = front_asked();
     }
-    _cfg = pick_config(_dpy, _front_built && _front_possible);
+    _cfg = pick_config(_dpy, _front_built && _front_possible, layer);
     if (!_cfg) {
       KP_LOGE("screen: no OpenGL ES 3 config (0x%x)", eglGetError());
       return false;
@@ -421,7 +438,13 @@ private:
     if (!egl_up()) return;
     EGLint format = 0;
     eglGetConfigAttrib(_dpy, _cfg, EGL_NATIVE_VISUAL_ID, &format);
-    ANativeWindow_setBuffersGeometry(w, 0, 0, format);
+    int layer_w, layer_h;
+    {
+      std::lock_guard<std::mutex> l(_m);
+      layer_w = _layer_w;
+      layer_h = _layer_h;
+    }
+    ANativeWindow_setBuffersGeometry(w, layer_w, layer_h, format);  // (0 x 0: the window's own size)
     _surf = eglCreateWindowSurface(_dpy, _cfg, w, nullptr);
     if (_surf == EGL_NO_SURFACE || !eglMakeCurrent(_dpy, _surf, _surf, _ctx)) {
       KP_LOGE("screen: no window surface (0x%x)", eglGetError());
@@ -431,7 +454,7 @@ private:
     // Never wait for the display's refresh: a frame is drawn when it is decoded and the compositor shows the
     // newest one. Waiting would add up to a refresh period of delay and stall this thread behind it.
     eglSwapInterval(_dpy, 0);
-    _timing.attach(_dpy, _surf);
+    if (layer_w <= 0) _timing.attach(_dpy, _surf);  // (a layer's surface has no display of its own to ask)
     _lat.forget();
     if (!_gl_ready) {
       _gl_ready = _gl.init();
@@ -479,6 +502,7 @@ private:
     const double t_pre = now_s();
     const bool swapped = eglSwapBuffers(_dpy, _surf);  // front buffer: tells the compositor it changed
     const double t_swap = now_s();
+    _presented_t = t_swap;
     if (front && swapped) _front.swapped(_timing);
     p.swap_ms = static_cast<float>((t_swap - t_pre) * 1e3);
     if (front) {  // up as the display next scans there: half a refresh later on average
@@ -660,10 +684,12 @@ private:
   Clock::time_point _hold_until{};
   ViewOpts _view;
   float _inset_to = 0;
+  int _layer_w = 0, _layer_h = 0;    // set_layer_size (0: a window)
   bool _inset_snap = false;
   Preview _preview;
   std::string _label;
   // render thread only
+  double _presented_t = 0;            // when the last present was handed over (steady clock, s)
   EGLDisplay _dpy = EGL_NO_DISPLAY;
   EGLConfig _cfg = nullptr;
   EGLContext _ctx = EGL_NO_CONTEXT;
