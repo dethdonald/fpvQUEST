@@ -43,19 +43,19 @@ jobs:
       - name: Build
         run: nix-shell --run "scripts/build-android.sh release quest"
       - name: Keep the APK
-        run: cp android/app/build/outputs/apk/quest/release/app-quest-release.apk fpvdroid-quest.apk
+        run: cp android/app/build/outputs/apk/quest/release/app-quest-release.apk fpvquest.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: fpvdroid-quest
-          path: fpvdroid-quest.apk
+          name: fpvquest
+          path: fpvquest.apk
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release delete quest-latest --yes --cleanup-tag || true
-          gh release create quest-latest fpvdroid-quest.apk --prerelease --target "$GITHUB_SHA" \
-            --title "Quest ($(git rev-parse --short HEAD))" \
-            --notes "fpvDROID for the Meta Quest 3 / 3S. Developer mode on, then: \`adb install -r fpvdroid-quest.apk\`"
+          gh release create quest-latest fpvquest.apk --prerelease --target "$GITHUB_SHA" \
+            --title "fpvQUEST ($(git rev-parse --short HEAD))" \
+            --notes "fpvQUEST for the Meta Quest 3 / 3S. Developer mode on, then: \`adb install -r fpvquest.apk\`"
 
   # beside the APK, not before it: a failing test does not hold the build back
   tests:

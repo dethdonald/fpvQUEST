@@ -189,7 +189,7 @@ bool XrScreen::init(JavaVM* vm, jobject activity) {
     ai.applicationActivity = activity;
     XrInstanceCreateInfo ci{XR_TYPE_INSTANCE_CREATE_INFO};
     ci.next = &ai;
-    strcpy(ci.applicationInfo.applicationName, "fpvDROID VR");
+    strcpy(ci.applicationInfo.applicationName, "fpvQUEST");
     strcpy(ci.applicationInfo.engineName, "fpvdroid");
     ci.applicationInfo.apiVersion = XR_API_VERSION_1_0;
     ci.enabledExtensionCount = uint32_t(exts.size());

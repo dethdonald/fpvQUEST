@@ -1,5 +1,18 @@
-[![discord](https://img.shields.io/discord/1579541820348567585?logo=discord "Discord")](https://discord.gg/3shCmk8Fq2)
-[![GitHub Downloads (all assets, latest release)](https://img.shields.io/github/downloads/Auburn/fpvDROID/latest/total)](https://github.com/Auburn/fpvDROID/releases/latest)
+# fpvQUEST
+
+fpvQUEST turns a Meta Quest 3 / 3S into an FPV video receiver. Plug a cheap USB Wi-Fi adapter with the RTL8812BU chip
+into the headset, and watch 5.8 GHz analog or HDZero video on a screen in front of you, with passthrough, a screen you
+can pin in the room, and an optional simple 3D effect.
+
+**Experimental: not yet tried on a headset. For watching, not for flying by.** How to install and use it:
+[On a Meta Quest 3 / 3S](#on-a-meta-quest-3--3s). The APK is on the
+[releases page](https://github.com/dethdonald/fpvQUEST/releases/tag/quest-latest).
+
+It is a fork of [fpvDROID](https://github.com/Auburn/fpvDROID) by Auburn, whose radio, decoder and menu it uses, and its
+VR scene is built on [kepyur](https://github.com/gilankpam/kepyur)'s. The rest of this page is fpvDROID's own readme,
+for the Android phone app; its download links lead to fpvDROID.
+
+---
 
 # fpvDROID
 
@@ -48,8 +61,8 @@ and stays installed until you remove it.
 The Quest build shows the picture on a screen in front of you, with the same radio, decoder and menu. It is new and has
 **not been tried on a headset yet**. Use it to watch, not to fly by.
 
-1. Turn on developer mode for the headset, and install `fpvdroid-quest.apk` (`adb install -r fpvdroid-quest.apk`, or
-   SideQuest). It is under Unknown Sources as **fpvDROID VR**.
+1. Turn on developer mode for the headset, and install `fpvquest.apk` (`adb install -r fpvquest.apk`, or
+   SideQuest). It is under Unknown Sources as **fpvQUEST**.
 2. Plug the adapter into the headset's USB-C port and allow it when asked.
 3. For the menu, pinch with your left hand, palm toward you, or press the left controller's menu button. A on the right
    controller starts and stops a recording.
