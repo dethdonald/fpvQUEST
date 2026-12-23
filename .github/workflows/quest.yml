@@ -41,9 +41,15 @@ jobs:
           key: quest-debug-key
       # the toolchain (Android SDK/NDK, JDK, Gradle, CMake, mipsel binutils) comes from shell.nix
       - name: Build
+        env:
+          FPVQUEST_BUILD: ${{ github.run_number }}
         run: nix-shell --run "scripts/build-android.sh release quest"
+      # version.json is what the app looks at for a newer build (Updater.kt)
       - name: Keep the APK
-        run: cp android/app/build/outputs/apk/quest/release/app-quest-release.apk fpvquest.apk
+        run: |
+          cp android/app/build/outputs/apk/quest/release/app-quest-release.apk fpvquest.apk
+          printf '{"build": %d, "commit": "%s", "sha256": "%s"}\n' "${{ github.run_number }}" \
+            "$(git rev-parse --short HEAD)" "$(sha256sum fpvquest.apk | cut -d' ' -f1)" | tee version.json
       - uses: actions/upload-artifact@v4
         with:
           name: fpvquest
@@ -53,9 +59,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release delete quest-latest --yes --cleanup-tag || true
-          gh release create quest-latest fpvquest.apk --prerelease --target "$GITHUB_SHA" \
-            --title "fpvQUEST ($(git rev-parse --short HEAD))" \
-            --notes "fpvQUEST for the Meta Quest 3 / 3S. Developer mode on, then: \`adb install -r fpvquest.apk\`"
+          gh release create quest-latest fpvquest.apk version.json --prerelease --target "$GITHUB_SHA" \
+            --title "fpvQUEST build ${{ github.run_number }} ($(git rev-parse --short HEAD))" \
+            --notes "fpvQUEST for the Meta Quest 3 / 3S. First install: developer mode on, then \`adb install -r fpvquest.apk\`. After that: View > App update, in the app."
 
   # beside the APK, not before it: a failing test does not hold the build back
   tests:

@@ -19,11 +19,21 @@ inline Anchor anchor_of(float x, float y, float z, float qx, float qy, float qz,
     return {x, y, z, std::atan2(-fx, -fz)};
 }
 
-// The screen's middle, and its turn as a quaternion about y (0, qy, 0, qw), facing back at the anchor.
-struct Placed { float x, y, z, qy, qw; };
+// The screen's middle `distance_m` off, `yaw` to the left and `pitch` up of straight ahead (radians), and its turn as a
+// quaternion: level, and facing back at where it is seen from.
+struct Spot { float x, y, z, qx, qy, qz, qw; };
 
-inline Placed placed(const Anchor& a, float distance_m) {
-    return {a.x - std::sin(a.yaw) * distance_m, a.y, a.z - std::cos(a.yaw) * distance_m, std::sin(a.yaw / 2), std::cos(a.yaw / 2)};
+inline Spot spot(float yaw, float pitch, float distance_m) {
+    const float cp = std::cos(pitch), sy = std::sin(yaw / 2), cy = std::cos(yaw / 2), sx = std::sin(pitch / 2), cx = std::cos(pitch / 2);
+    return {-std::sin(yaw) * cp * distance_m, std::sin(pitch) * distance_m, -std::cos(yaw) * cp * distance_m,
+            cy * sx, sy * cx, -sy * sx, cy * cx};
+}
+
+// The same about a pinned screen's anchor.
+inline Spot placed(const Anchor& a, float distance_m, float yaw = 0, float pitch = 0) {
+    Spot s = spot(a.yaw + yaw, pitch, distance_m);
+    s.x += a.x, s.y += a.y, s.z += a.z;
+    return s;
 }
 
 }  // namespace quest

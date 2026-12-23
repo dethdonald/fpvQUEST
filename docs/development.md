@@ -46,6 +46,11 @@ tested on a PC.
 - **The menu** is a 2D window (`QuestMenuActivity`) with a `MenuView` of its own; `MainActivity.menu` is that one while the
   window is up. It opens with the left hand's pinch, palm toward the eyes, or the left controller's menu button. A on the
   right controller records.
+- **By hand** (`screen_grab.hpp`): a pinch held 0.2 s by one hand moves the screen about the head, by both resizes it. It has
+  to close within 45 degrees of straight ahead, no more than 0.35 m under the eyes (a transmitter's sticks are pinched
+  too) and with the palm not turned to the eyes (the menu's gesture).
+- **Updates** (`Updater.kt`): CI puts `version.json` (build number, the APK's SHA-256) beside the APK in the rolling
+  release. Android installs it over the last only if both have the same key.
 - **Pin in the room** puts the screen in LOCAL space, upright, where the head looked when it was switched on
   (`view_place.hpp`); recentring the headset puts it in front again.
 - **Simple 3D** (`ViewOpts::depth`, `depth_at`): each eye's picture is moved outward by an amount that depends on the row

@@ -1,7 +1,7 @@
 // From kepyur (native/quest), GPL-2.0.
 // The Quest's scene for com.fpvdroid.app.QuestXr: one thread makes the XrScreen and runs its frames;
 // it tells QuestActivity when the layers' surfaces are there (onXrSurfaces), when the menu is asked
-// for (onXrMenu), when a clip is (onXrRecord) and when the session is over (onXrEnded).
+// for (onXrMenu), when a clip is (onXrRecord), where the hands have the screen (onXrGrab) and when the session is over (onXrEnded).
 #include <android/log.h>
 #include <jni.h>
 
@@ -35,6 +35,14 @@ void call(JNIEnv* env, const char* name, const char* sig, jobject a = nullptr, j
     env->DeleteLocalRef(c);
 }
 
+void tell_grab(JNIEnv* env, quest::ScreenGrab::Mode mode, const quest::Placement& at) {
+    jclass c = env->GetObjectClass(g_activity);
+    jmethodID m = env->GetMethodID(c, "onXrGrab", "(IFFFF)V");
+    if (m) env->CallVoidMethod(g_activity, m, jint(mode), at.size_deg, at.distance_m, at.yaw, at.pitch);
+    if (env->ExceptionCheck()) { env->ExceptionDescribe(); env->ExceptionClear(); }
+    env->DeleteLocalRef(c);
+}
+
 void run() {
     JNIEnv* env = nullptr;
     if (g_vm->AttachCurrentThread(&env, nullptr) != JNI_OK) return;
@@ -55,6 +63,9 @@ void run() {
                 quest_display_hz(screen.refresh_hz());
                 if (screen.take_menu()) call(env, "onXrMenu", "()V");
                 if (screen.take_record()) call(env, "onXrRecord", "()V");
+                quest::ScreenGrab::Mode mode;
+                quest::Placement at;
+                if (screen.take_grab(mode, at)) tell_grab(env, mode, at);
             }
             std::lock_guard<std::mutex> l(g_m);
             g_screen = nullptr;
@@ -86,9 +97,10 @@ JNIEXPORT void JNICALL Java_com_fpvdroid_app_QuestXr_stop(JNIEnv*, jclass) {
 }
 
 JNIEXPORT void JNICALL Java_com_fpvdroid_app_QuestXr_setView(JNIEnv*, jclass, jboolean passthrough,
-                                                             jboolean pinned, jfloat deg, jfloat m) {
+                                                             jboolean pinned, jboolean hands, jfloat deg, jfloat m,
+                                                             jfloat yaw, jfloat pitch) {
     std::lock_guard<std::mutex> l(g_m);
-    g_view = {bool(passthrough), bool(pinned), deg, m};
+    g_view = {bool(passthrough), bool(pinned), bool(hands), {deg, m, yaw, pitch}};
     if (g_screen) g_screen->set_view(g_view);
 }
 

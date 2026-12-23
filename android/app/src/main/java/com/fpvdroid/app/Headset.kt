@@ -4,12 +4,16 @@ import kotlin.math.PI
 import kotlin.math.min
 import kotlin.math.tan
 
+/** The Quest build's version codes: this and its build number, which is above any the phone's versions give. */
+const val QUEST_CODE_BASE = 100_000L
+
 /** The headset's screen (the Quest build): 16:9, each eye with a picture of its own on it (native/quest). */
 object Headset {
+    // (native/quest/screen_grab.hpp has these limits too, for the hands)
     /** How wide the screen is in the view (degrees): a 4:3 picture on it takes three quarters of its width. */
     const val SIZE = 55f
-    const val SIZE_MIN = 30f
-    const val SIZE_MAX = 90f
+    const val SIZE_MIN = 20f
+    const val SIZE_MAX = 100f
     /** How far it is (m). */
     const val DISTANCE = 1.2f
     const val DISTANCE_MIN = 0.5f

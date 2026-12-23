@@ -12,13 +12,15 @@
 
 #include <memory>
 
+#include "quest/screen_grab.hpp"
+
 namespace quest {
 
 struct View {
     bool passthrough = false;   // the room around the picture, else black
     bool pinned = false;        // the screen stays where it was put, else it goes with the head
-    float size_deg = 55;        // how wide the 16:9 screen is in the view
-    float distance_m = 1.2f;
+    bool hands = true;          // the hands can move and resize the screen (ScreenGrab)
+    Placement at;
 };
 
 constexpr int kEyeW = 1920, kEyeH = 1080;   // an eye's screen, and the overlay
@@ -44,6 +46,9 @@ class XrScreen {
     // The left hand pinched with its palm toward the eyes, or the left controller's menu button:
     // true once per gesture or press.
     bool take_menu();
+    // The hands have hold of the screen, or have just let go of it (mode None: `at` is where it stays, for the
+    // settings), or it was brought back before a new pin: true about ten times a second at most, and at each end.
+    bool take_grab(ScreenGrab::Mode& mode, Placement& at);
     // The right controller's A button: true once per press.
     bool take_record();
     // Whether the headset has passthrough; fixed once init has returned.

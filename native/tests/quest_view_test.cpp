@@ -12,7 +12,7 @@ int main() {
     assert(near(screen_width(55, 2), 2 * screen_width(55, 1)));   // as large in the view, however far
     const float h = std::sqrt(0.5f);
     // looking straight ahead: before the head, unturned
-    Placed p = placed(anchor_of(1, 1.6f, 2, 0, 0, 0, 1), 1.5f);
+    Spot p = placed(anchor_of(1, 1.6f, 2, 0, 0, 0, 1), 1.5f);
     assert(near(p.x, 1) && near(p.y, 1.6f) && near(p.z, 0.5f) && near(p.qy, 0) && near(p.qw, 1));
     // turned a quarter to the left (+90 degrees about y): the screen is at -x, turned as the head is
     p = placed(anchor_of(0, 0, 0, 0, h, 0, h), 2);

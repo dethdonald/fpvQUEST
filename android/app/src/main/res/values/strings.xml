@@ -141,6 +141,28 @@
     <string name="vr_record_detail">Or press A on the right controller</string>
     <string name="vr_record_stop">Stop</string>
     <string name="vr_close_menu">Close menu</string>
+    <string name="vr_center">Center the screen</string>
+    <string name="vr_center_detail">Straight ahead again</string>
+    <string name="vr_center_button">Center</string>
+    <string name="vr_hands">Hand gestures</string>
+    <string name="vr_hands_detail">Raise a hand, then pinch and hold to move the screen. Pinch with both hands and pull apart to resize it. Turn off to fly</string>
+    <!-- over the picture while the hands hold it: %1$d how wide it is in the view (degrees), %2$.1f how far it is (m) -->
+    <string name="vr_held">%1$d° · %2$.1f m</string>
+    <!-- the Quest build's own updates, from its GitHub releases; %1$d is a build number -->
+    <string name="update_title">App update</string>
+    <string name="update_checking">Checking for a new version</string>
+    <string name="update_none">Build %1$d is the latest</string>
+    <string name="update_available">Build %1$d is available. You have build %2$d</string>
+    <string name="update_downloading">Downloading, %1$d%%</string>
+    <string name="update_confirm">Confirm the install, then open the app again</string>
+    <string name="update_allow">Allow this app to install updates, then press Update again</string>
+    <string name="update_recording">Stop the recording first</string>
+    <string name="update_no_check">Cannot reach GitHub. Check the headset\'s Wi-Fi</string>
+    <string name="update_failed">Update failed: %1$s</string>
+    <string name="update_other_key">This update has a different signature. Uninstall the app, then install the new one from GitHub</string>
+    <string name="update_local">Built by hand: no updates</string>
+    <string name="update_button">Update</string>
+    <string name="update_check">Check</string>
 
     <!-- ======================================================================== Picture tab -->
     <string name="comb_filter">Analog: Comb filter</string>

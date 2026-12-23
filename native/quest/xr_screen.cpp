@@ -12,6 +12,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <mutex>
@@ -20,6 +21,7 @@
 #include "log.h"
 #include "quest/menu_gesture.hpp"
 #include "quest/refresh_rate.hpp"
+#include "quest/screen_grab.hpp"
 #include "quest/view_place.hpp"
 
 // (the app's log too: the Quest's logcat keeps about a minute, and the session's states are wanted beside a stream fault)
@@ -70,11 +72,17 @@ struct XrScreen::Impl {
     bool anchored = false;
     Anchor anchor;
     XrTime recentred_at = 0;
-    // The left hand (XR_EXT_hand_tracking), for the gesture that opens the menu window.
+    // The screen in the hands. The scene's thread alone.
+    ScreenGrab grab;
+    ScreenGrab::Mode held = ScreenGrab::Mode::None, told_mode = ScreenGrab::Mode::None;
+    Placement told_at;
+    bool tell = false;
+    double told_t = 0;
+    // The hands (XR_EXT_hand_tracking), left and right: both take hold of the screen, the left opens the menu window.
     PFN_xrCreateHandTrackerEXT create_hand = nullptr;
     PFN_xrLocateHandJointsEXT locate_hand = nullptr;
     PFN_xrDestroyHandTrackerEXT destroy_hand = nullptr;
-    XrHandTrackerEXT left_hand = XR_NULL_HANDLE;
+    XrHandTrackerEXT hand[2] = {XR_NULL_HANDLE, XR_NULL_HANDLE};
     pt::MenuGesture gesture;
     // The left controller's menu button.
     XrActionSet actions = XR_NULL_HANDLE;
@@ -98,9 +106,9 @@ struct XrScreen::Impl {
     void make_actions();
     void make_passthrough();
     void handle_events();
-    void hand_frame(XrTime t);
+    void hand_frame(XrTime t, View& v);
     void button_frame();
-    bool place(XrTime t);
+    bool place(XrTime t, View& v);
 };
 
 XrScreen::XrScreen() : d_(new Impl) {}
@@ -112,7 +120,8 @@ XrScreen::~XrScreen() {
         if (d.picture_surface) env->DeleteGlobalRef(d.picture_surface);
         if (d.overlay_surface) env->DeleteGlobalRef(d.overlay_surface);
     }
-    if (d.left_hand && d.destroy_hand) d.destroy_hand(d.left_hand);
+    for (XrHandTrackerEXT h : d.hand)
+        if (h && d.destroy_hand) d.destroy_hand(h);
     if (d.passthrough_layer && d.pt_layer_destroy) d.pt_layer_destroy(d.passthrough_layer);
     if (d.passthrough && d.pt_destroy) d.pt_destroy(d.passthrough);
     if (d.picture) xrDestroySwapchain(d.picture);
@@ -270,9 +279,11 @@ void XrScreen::Impl::make_hands() {
     xrGetInstanceProcAddr(instance, "xrLocateHandJointsEXT", (PFN_xrVoidFunction*)&locate_hand);
     xrGetInstanceProcAddr(instance, "xrDestroyHandTrackerEXT", (PFN_xrVoidFunction*)&destroy_hand);
     XrHandTrackerCreateInfoEXT hc{XR_TYPE_HAND_TRACKER_CREATE_INFO_EXT};
-    hc.hand = XR_HAND_LEFT_EXT;
     hc.handJointSet = XR_HAND_JOINT_SET_DEFAULT_EXT;
-    if (!create_hand || !ok(create_hand(session, &hc, &left_hand), "hand tracker")) left_hand = XR_NULL_HANDLE;
+    for (int i = 0; i < 2; ++i) {
+        hc.hand = i ? XR_HAND_RIGHT_EXT : XR_HAND_LEFT_EXT;
+        if (!create_hand || !ok(create_hand(session, &hc, &hand[i]), "hand tracker")) hand[i] = XR_NULL_HANDLE;
+    }
 }
 
 // The left controller's menu button (≡) and the right one's A, for when controllers are in hand.
@@ -339,6 +350,15 @@ void XrScreen::set_view(const View& v) {
     d_->want = v;
 }
 
+bool XrScreen::take_grab(ScreenGrab::Mode& mode, Placement& at) {
+    Impl& d = *d_;
+    if (!d.tell) return false;
+    d.tell = false;
+    mode = d.told_mode;
+    at = d.told_at;
+    return true;
+}
+
 bool XrScreen::take_record() { return d_->record_request.exchange(false); }
 bool XrScreen::take_menu() { return d_->menu_request.exchange(false); }
 
@@ -379,34 +399,62 @@ void XrScreen::Impl::handle_events() {
     }
 }
 
-// The left hand's open gesture, seen from the eyes (VIEW space). The runtime gives hands only while
-// the session has input focus: none while Horizon's pointer is on the menu window, so the gesture
-// opens it and cannot close it.
-void XrScreen::Impl::hand_frame(XrTime t) {
-    pt::GestureHand in;
-    XrHandJointLocationEXT joints[XR_HAND_JOINT_COUNT_EXT];
-    XrHandJointLocationsEXT jl{XR_TYPE_HAND_JOINT_LOCATIONS_EXT};
-    jl.jointCount = XR_HAND_JOINT_COUNT_EXT;
-    jl.jointLocations = joints;
-    XrHandJointsLocateInfoEXT li{XR_TYPE_HAND_JOINTS_LOCATE_INFO_EXT};
-    li.baseSpace = view;
-    li.time = t;
-    if (left_hand && locate_hand && state == XR_SESSION_STATE_FOCUSED && XR_SUCCEEDED(locate_hand(left_hand, &li, &jl)) &&
-        jl.isActive) {
+// The hands, seen from the eyes (VIEW space): the left's open gesture, and both on the screen (`v` is where it is, and
+// where they put it). The runtime gives hands only while the session has input focus: none while Horizon's pointer is
+// on the menu window, so the gesture opens it and cannot close it.
+void XrScreen::Impl::hand_frame(XrTime t, View& v) {
+    pt::GestureHand in[2];
+    for (int i = 0; i < 2; ++i) {
+        XrHandJointLocationEXT joints[XR_HAND_JOINT_COUNT_EXT];
+        XrHandJointLocationsEXT jl{XR_TYPE_HAND_JOINT_LOCATIONS_EXT};
+        jl.jointCount = XR_HAND_JOINT_COUNT_EXT;
+        jl.jointLocations = joints;
+        XrHandJointsLocateInfoEXT li{XR_TYPE_HAND_JOINTS_LOCATE_INFO_EXT};
+        li.baseSpace = view;
+        li.time = t;
+        if (!hand[i] || !locate_hand || state != XR_SESSION_STATE_FOCUSED || XR_FAILED(locate_hand(hand[i], &li, &jl)) ||
+            !jl.isActive)
+            continue;
         auto valid = [&](int j) {
             return (joints[j].locationFlags & XR_SPACE_LOCATION_POSITION_VALID_BIT) &&
                    (joints[j].locationFlags & XR_SPACE_LOCATION_ORIENTATION_VALID_BIT);
         };
-        if (valid(XR_HAND_JOINT_THUMB_TIP_EXT) && valid(XR_HAND_JOINT_INDEX_TIP_EXT) && valid(XR_HAND_JOINT_PALM_EXT)) {
-            in.valid = true;
-            in.thumb_tip = v3(joints[XR_HAND_JOINT_THUMB_TIP_EXT].pose.position);
-            in.index_tip = v3(joints[XR_HAND_JOINT_INDEX_TIP_EXT].pose.position);
-            in.palm = {q4(joints[XR_HAND_JOINT_PALM_EXT].pose.orientation), v3(joints[XR_HAND_JOINT_PALM_EXT].pose.position)};
-        }
+        if (!valid(XR_HAND_JOINT_THUMB_TIP_EXT) || !valid(XR_HAND_JOINT_INDEX_TIP_EXT) || !valid(XR_HAND_JOINT_PALM_EXT)) continue;
+        in[i].valid = true;
+        in[i].thumb_tip = v3(joints[XR_HAND_JOINT_THUMB_TIP_EXT].pose.position);
+        in[i].index_tip = v3(joints[XR_HAND_JOINT_INDEX_TIP_EXT].pose.position);
+        in[i].palm = {q4(joints[XR_HAND_JOINT_PALM_EXT].pose.orientation), v3(joints[XR_HAND_JOINT_PALM_EXT].pose.position)};
     }
-    if (gesture.update(in, {})) {
+    if (held == ScreenGrab::Mode::None && gesture.update(in[0], {})) {
         menu_request = true;
         LOG("xr: open gesture");
+    }
+
+    // Which way is up, for the hands' height: not known, no hold.
+    XrSpaceLocation head{XR_TYPE_SPACE_LOCATION};
+    const bool level = local && XR_SUCCEEDED(xrLocateSpace(view, local, t, &head)) &&
+                       (head.locationFlags & XR_SPACE_LOCATION_ORIENTATION_VALID_BIT);
+    ScreenGrab::Hand hands[2];
+    for (int i = 0; i < 2; ++i) {
+        if (!in[i].valid || !level) continue;
+        const pt::V3 p = in[i].palm.p, a = in[i].thumb_tip, b = in[i].index_tip;
+        const float far = std::max(1e-3f, std::sqrt(p.x * p.x + p.y * p.y + p.z * p.z));
+        const pt::V3 faces = pt::rotate(in[i].palm.q, {0, -1, 0});
+        hands[i].valid = true;
+        hands[i].gap = std::sqrt((a.x - b.x) * (a.x - b.x) + (a.y - b.y) * (a.y - b.y) + (a.z - b.z) * (a.z - b.z));
+        hands[i].in_view = p;
+        hands[i].in_room = pt::rotate(q4(head.pose.orientation), p);
+        hands[i].to_eyes = -(faces.x * p.x + faces.y * p.y + faces.z * p.z) / far;
+    }
+    const double now = double(t) * 1e-9;
+    const ScreenGrab::Mode was = held;
+    held = grab.update(hands, v.pinned, v.hands, now, v.at);
+    if (held != was) LOG("xr: screen %s", held == ScreenGrab::Mode::Move ? "held" : held == ScreenGrab::Mode::Resize ? "held by both hands" : "let go");
+    if (held != was || (held != ScreenGrab::Mode::None && now - told_t >= 0.1)) {
+        tell = true;
+        told_t = now;
+        told_mode = held;
+        told_at = v.at;
     }
 }
 
@@ -435,7 +483,7 @@ void XrScreen::Impl::button_frame() {
 
 // The pinned screen has a place in the room, or is given one: where the head is and looks at `t`. False while the
 // headset does not know that (tracking lost): the screen goes with the head until it does.
-bool XrScreen::Impl::place(XrTime t) {
+bool XrScreen::Impl::place(XrTime t, View& v) {
     if (recentred_at && t >= recentred_at) {
         recentred_at = 0;
         anchored = false;
@@ -448,6 +496,14 @@ bool XrScreen::Impl::place(XrTime t) {
     anchor = anchor_of(at.pose.position.x, at.pose.position.y, at.pose.position.z, at.pose.orientation.x,
                        at.pose.orientation.y, at.pose.orientation.z, at.pose.orientation.w);
     LOG("xr: screen pinned");
+    // A screen left beside or behind the wearer is brought back to where it is seen.
+    const Placement seen = held_to(v.at, true);
+    if (seen.yaw != v.at.yaw || seen.pitch != v.at.pitch) {
+        v.at = seen;
+        tell = true;
+        told_mode = ScreenGrab::Mode::None;
+        told_at = seen;
+    }
     return anchored = true;
 }
 
@@ -473,23 +529,27 @@ bool XrScreen::frame() {
         ok(d.request_rate(d.session, want), "refresh rate request");
     }
 
-    View v;
+    View v, given;
     {
         std::lock_guard<std::mutex> l(d.view_m);
-        v = d.want;
+        v = given = d.want;
     }
-    XrPosef pose{};
-    pose.orientation.w = 1;
-    pose.position.z = -v.distance_m;
+    d.button_frame();
+    v.at = held_to(v.at, !v.pinned);
     XrSpace space = d.view;
     if (!v.pinned) d.anchored = false;
-    else if (d.place(fs.predictedDisplayTime)) {
-        const Placed p = placed(d.anchor, v.distance_m);
-        space = d.local;
-        pose.position = {p.x, p.y, p.z};
-        pose.orientation = {0, p.qy, 0, p.qw};
+    else if (d.place(fs.predictedDisplayTime, v)) space = d.local;
+    d.hand_frame(fs.predictedDisplayTime, v);
+    {
+        std::lock_guard<std::mutex> l(d.view_m);   // unless the menu has said otherwise since
+        if (std::memcmp(&d.want.at, &given.at, sizeof given.at) == 0) d.want.at = v.at;
     }
-    const float width = screen_width(v.size_deg, v.distance_m);
+    const Spot s = space == d.local && d.local ? placed(d.anchor, v.at.distance_m, v.at.yaw, v.at.pitch)
+                                               : spot(v.at.yaw, v.at.pitch, v.at.distance_m);
+    XrPosef pose;
+    pose.position = {s.x, s.y, s.z};
+    pose.orientation = {s.qx, s.qy, s.qz, s.qw};
+    const float width = screen_width(v.at.size_deg, v.at.distance_m);
     // A producer's surface holds its rows top down; the compositor reads them bottom up.
     XrCompositionLayerImageLayoutFB flip{XR_TYPE_COMPOSITION_LAYER_IMAGE_LAYOUT_FB};
     flip.flags = XR_COMPOSITION_LAYER_IMAGE_LAYOUT_VERTICAL_FLIP_BIT_FB;
@@ -527,9 +587,6 @@ bool XrScreen::frame() {
     room.flags = XR_COMPOSITION_LAYER_BLEND_TEXTURE_SOURCE_ALPHA_BIT;
     room.layerHandle = d.passthrough_layer;
 
-    d.hand_frame(fs.predictedDisplayTime);
-    d.button_frame();
-
     const XrCompositionLayerBaseHeader* layers[4];
     uint32_t count = 0;
     if (fs.shouldRender) {
@@ -546,7 +603,7 @@ bool XrScreen::frame() {
     ei.layers = layers;
     if (++d.frames % 360 == 1)
         LOG("xr: frame %llu, rendered %llu, layers %u, screen %.0f deg at %.1f m%s, %.2f Hz", (unsigned long long)d.frames,
-            (unsigned long long)d.rendered, count, double(v.size_deg), double(v.distance_m), v.pinned ? ", pinned" : "",
+            (unsigned long long)d.rendered, count, double(v.at.size_deg), double(v.at.distance_m), v.pinned ? ", pinned" : "",
             double(d.hz));
     return ok(xrEndFrame(d.session, &ei), "end frame");
 }

@@ -115,6 +115,9 @@ class Settings(private val prefs: SharedPreferences, /** The app is on a headset
     var pinned by pref("vr_pinned", false)                   // the screen left where it was put, else fixed to the head
     var screenDeg by pref("vr_screen_deg", Headset.SIZE)     // how wide the 16:9 screen is in the view (degrees)
     var screenM by pref("vr_distance_m", Headset.DISTANCE)   // how far it is (m)
+    var screenYaw by pref("vr_yaw", 0f)                      // ... off straight ahead: + left, + up (radians)
+    var screenPitch by pref("vr_pitch", 0f)
+    var hands by pref("vr_hands", true)                      // the hands can move and resize it
     var depth3d by pref("vr_3d", false)                      // the simple 3D
     var depthAmount by pref("vr_3d_amount", 0.5f)            // ... how much of it, 0..1
     // picture

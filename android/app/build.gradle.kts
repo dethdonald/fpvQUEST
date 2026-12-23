@@ -61,6 +61,11 @@ android {
         create("quest") {
             dimension = "device"
             applicationIdSuffix = ".quest"
+            // CI numbers its builds (.github/workflows/quest.yml), and the app looks for a higher one (Updater.kt, which
+            // has this base as QUEST_CODE_BASE). A build by hand is number 0, and never looks.
+            val build = System.getenv("FPVQUEST_BUILD")?.toInt() ?: 0
+            versionCode = 100_000 + build
+            versionNameSuffix = "-quest.$build"
             externalNativeBuild { cmake { arguments += "-DFPVDROID_QUEST=ON" } }
         }
     }

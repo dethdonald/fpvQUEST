@@ -67,6 +67,13 @@ The Quest build shows the picture on a screen in front of you, with the same rad
 3. For the menu, pinch with your left hand, palm toward you, or press the left controller's menu button. A on the right
    controller starts and stops a recording.
 
+**By hand:** raise a hand to about eye level, pinch and hold. The screen gets a white frame and goes with your hand; push
+it away or pull it nearer. Pinch with both hands and pull them apart to make it larger, together to make it smaller. Let go
+and it stays. Pinches lower down, as on a radio's sticks, are ignored; switch **Hand gestures** off to be sure.
+
+**Updates:** the app looks for a newer build here as it starts. **View > App update** downloads and installs it; the
+headset asks you to confirm, and the first time to allow installs from this app.
+
 On the **View** tab: **Passthrough** (the room around the picture; off, it is black, and more of the processor is left
 for decoding), **Pin in the room** (the screen stays put; off, it moves with your head), its size and distance, and
 **Simple 3D**: an effect that brings the ground nearer and moves the sky back. It guesses by height in the picture alone,

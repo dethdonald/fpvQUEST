@@ -19,7 +19,7 @@ class HeadsetTest {
     @Test fun noneOfItIsFlat() = assertEquals(0f, Headset.eyeShift(shapes[0], 0f, Headset.SIZE, Headset.DISTANCE), 0f)
 
     @Test fun theEyesNeverTurnOutward() {
-        for (v in shapes) for (deg in 30..90 step 5) for (dm in 5..50) for (amount in listOf(0.1f, 0.5f, 1f, 7f)) {
+        for (v in shapes) for (deg in 20..100 step 5) for (dm in 5..50) for (amount in listOf(0.1f, 0.5f, 1f, 7f)) {
             val a = apart(v, amount, deg.toFloat(), dm / 10f)
             assertTrue("$v $deg degrees, ${dm / 10f} m, $amount: $a m", a >= 0 && a <= Headset.APART_MAX_M + 1e-5f)
             assertTrue(Headset.eyeShift(v, amount, deg.toFloat(), dm / 10f) <= 0.05f)   // what the renderer takes

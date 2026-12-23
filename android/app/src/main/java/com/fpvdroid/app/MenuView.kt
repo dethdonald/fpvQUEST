@@ -129,6 +129,10 @@ class MenuView(ctx: Context, private val s: Settings, private val on: Listener) 
         /** A finger has come down somewhere on the menu. */
         fun onTouched() {}
         fun onStatusAction()
+        /** What the row for a newer version of the app says, where the app can update itself (the Quest build). */
+        val update: AppUpdate? get() = null
+        /** ... its button was pressed. */
+        fun onUpdate() {}
         fun onClose()
         /**
          * The preview is now at [left], [top], [right], [bottom] (pixels, in the menu's own coordinates: the screen's,
@@ -199,6 +203,8 @@ class MenuView(ctx: Context, private val s: Settings, private val on: Listener) 
 
     private lateinit var spectrumPage: SpectrumPage
     private lateinit var dvrPage: DvrPage
+    private var updateRow: SettingRow? = null   // headset only, and once the View tab is made
+    private val updateButton = PillButton(ctx, "").apply { setOnClickListener { on.onUpdate() } }
     private val recordButton = PillButton(ctx, "").apply { setOnClickListener { on.onRecord() } }   // headset only
 
     // view page
@@ -761,6 +767,15 @@ class MenuView(ctx: Context, private val s: Settings, private val on: Listener) 
             s.screenDeg, Headset.SIZE, false) { s.screenDeg = it })
         add(slider(R.string.vr_distance, { str(R.string.vr_metres, s.screenM) }, Headset.DISTANCE_MIN, Headset.DISTANCE_MAX,
             s.screenM, Headset.DISTANCE, false) { s.screenM = it })
+        add(SettingRow(context, str(R.string.vr_center), str(R.string.vr_center_detail),
+            PillButton(context, str(R.string.vr_center_button)).apply {
+                setOnClickListener {
+                    s.screenYaw = 0f
+                    s.screenPitch = 0f
+                    on.onView()
+                }
+            }))
+        add(toggle(R.string.vr_hands, R.string.vr_hands_detail, s.hands) { s.hands = it })
         val amount = listOf(divider(context), slider(R.string.vr_3d_amount, { str(R.string.percent, percent(s.depthAmount)) }, 0f, 1f,
             s.depthAmount, 0.5f, false) { s.depthAmount = it })
         add(toggle(R.string.vr_3d, R.string.vr_3d_detail, s.depth3d) {
@@ -770,6 +785,7 @@ class MenuView(ctx: Context, private val s: Settings, private val on: Listener) 
         for (v in amount) p.addView(v)
         showRows(s.depth3d, amount)
         add(infoRow())
+        updateRow = SettingRow(context, str(R.string.update_title), str(R.string.update_checking), updateButton).also { add(it) }
     }
 
     private fun percent(scale: Float) = (scale * 100).roundToInt()
@@ -1002,6 +1018,11 @@ class MenuView(ctx: Context, private val s: Settings, private val on: Listener) 
             for (tile in tiles) tile.bars = tile.channel?.let { barsOn(it) } ?: 0
         }
         if (stats.text.toString() != st.stats) stats.text = st.stats
+        on.update?.let {
+            updateRow?.detailView?.text = it.words
+            updateButton.text = it.button
+            updateButton.isEnabled = it.pressable
+        }
         recordButton.isEnabled = st.record is RecordState.Ready || st.record is RecordState.Recording
         recordButton.text = str(if (st.record is RecordState.Recording) R.string.vr_record_stop else R.string.record)
         devOptions.render(st.dev)
