@@ -236,6 +236,22 @@ static void a_hand_off_the_radio_works() {
     assert(s.menus == 1);
     run(1, hand(-0.1f, -0.35f, -0.3f, true, 0.2f));
     assert(s.menus == 1 && s.holds == 0);
+    // ... a radio held high, the palm shown just above it, and slid back over it to Center or Record
+    for (float side : {-1.f, 1.f}) {
+        Session c;
+        const Hand rc = hand(0.17f, -0.31f, -0.355f, true, -0.2f);
+        const auto go = [&](double sec, float x, float y, bool pinch, float eyes) {
+            for (int i = 0; i < int(sec * 90); ++i) c.frame(hand(x, y, -0.36f, pinch, eyes), rc);
+        };
+        go(2, -0.06f, -0.31f, true, -0.2f);
+        go(0.4, -0.08f, -0.23f, false, 0.9f);
+        assert(c.palm.stage() == Stage::Ready);
+        go(0.5, -0.08f, -0.23f, true, 0.9f);
+        go(0.2, -0.08f + side * 0.06f, -0.24f, true, 0.9f);
+        assert(c.palm.stage() == Stage::Open && c.palm.choice() == (side < 0 ? Choice::Center : Choice::Record));
+        go(0.1, -0.08f + side * 0.06f, -0.24f, false, 0.9f);
+        assert(c.menus == 1);
+    }
     // no radio: both hands up resize the screen, however near each other
     Session q;
     for (bool pinch : {false, true})

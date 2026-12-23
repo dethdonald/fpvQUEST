@@ -22,6 +22,8 @@ class RadioHold {
     static constexpr float kStick = 0.045f;
     static constexpr double kForPinched = 0.05;             // (ScreenGrab::kHold is 0.2)
     static constexpr float kLeft = 0.13f;                   // this far from its place, a hand has left the radio
+    // ... or this far, open and turned to the eyes: a radio at the chest is not far under where a palm is looked at.
+    static constexpr float kLeftOpen = 0.07f;
     static constexpr double kGone = 1.0;                    // both off it for this long: it was put down
 
     // One frame. `holding`: the screen is in the hands. `palm`: the left is at the palm's menu, which the right has no
@@ -32,7 +34,9 @@ class RadioHold {
             if (!h[i].valid) continue;   // out of sight, as on a radio while the pilot looks ahead: as it was
             const float off = held_ ? far(h[i].in_room, at_[i]) : 0;
             // back on it nearer than where it left: a hand at the edge does not flicker between the two
-            on_[i] = held_ && off < (on_[i] ? kLeft : kLeft / 2);
+            const bool shown = i == 0 && h[i].gap > kStick && h[i].to_eyes >= ScreenGrab::kPalmAway;
+            if (palm && i == 0 && !on_[i]) continue;   // at the palm's menu: not taken from it for sliding past its place
+            on_[i] = held_ && off < (on_[i] ? (shown ? kLeftOpen : kLeft) : kLeft / 2);
             if (on_[i]) follow(at_[i], h[i].in_room);
         }
         any_on = held_ && (on_[0] || on_[1]);
