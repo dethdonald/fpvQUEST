@@ -58,12 +58,13 @@ class HeadsetPage(internal val page: LinearLayout, private val s: Settings, priv
     private val ctx = page.context
     private var section = Section.SCREEN
     private val body = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
+    private val tabs = Segmented(ctx, Section.entries.map { str(it.label) }, 0, ::open)
     private var presets: Segmented? = null
     private var updateRow: SettingRow? = null
     private var updateButton: PillButton? = null
 
     init {
-        page.addView(Segmented(ctx, Section.entries.map { str(it.label) }, 0, ::show), LinearLayout.LayoutParams(-1, page.dpi(48f)).apply { bottomMargin = page.dpi(8f) })
+        page.addView(tabs, LinearLayout.LayoutParams(-1, page.dpi(48f)).apply { bottomMargin = page.dpi(8f) })
         page.addView(body, LinearLayout.LayoutParams(-1, -2))
         build()
     }
@@ -82,6 +83,11 @@ class HeadsetPage(internal val page: LinearLayout, private val s: Settings, priv
     }
 
     internal fun show(at: Int) {
+        tabs.select(at, animate = false)
+        open(at)
+    }
+
+    private fun open(at: Int) {
         section = Section.entries[at]
         build()
     }
@@ -142,7 +148,7 @@ class HeadsetPage(internal val page: LinearLayout, private val s: Settings, priv
     }
 
     private fun percent(v: Float) = str(R.string.percent, (v * 100).roundToInt())
-    private fun degrees(v: Float) = str(R.string.hs_degrees, v)
+    private fun degrees(v: Float) = if (abs(v) < 0.05f) str(R.string.hs_degrees_none) else str(R.string.hs_degrees, v)
 
     // ------------------------------------------------------------------------------------------ sections
     private fun screen() {
@@ -209,7 +215,7 @@ class HeadsetPage(internal val page: LinearLayout, private val s: Settings, priv
     private fun comfort() {
         slider(R.string.hs_brightness, ::percent, 0.2f, 1f, 0.05f, s.lookBrightness, 1f) { s.lookBrightness = it }
         slider(R.string.hs_contrast, ::percent, 0.7f, 1.5f, 0.05f, s.lookContrast, 1f, true) { s.lookContrast = it }
-        slider(R.string.hs_black, { str(R.string.hs_signed, it * 100) }, -0.1f, 0.1f, 0.01f, s.lookBlack, 0f, true) { s.lookBlack = it }
+        slider(R.string.hs_black, { if (abs(it) < 0.005f) "0" else str(R.string.hs_signed, it * 100) }, -0.1f, 0.1f, 0.01f, s.lookBlack, 0f, true) { s.lookBlack = it }
         slider(R.string.hs_gamma, { str(R.string.hs_number, it) }, 0.6f, 1.6f, 0.05f, s.lookGamma, 1f, true) { s.lookGamma = it }
         slider(R.string.hs_color, ::percent, 0f, 1.6f, 0.05f, s.lookColor, 1f, true) { s.lookColor = it }
         slider(R.string.hs_mask, ::percent, 0f, 0.15f, 0.01f, s.edgeMask, 0f) { s.edgeMask = it }

@@ -158,6 +158,7 @@
     <string name="hs_custom">Custom</string>
     <string name="hs_scaling_detail">Fit shows the whole picture, Stretch fills the screen, Crop cuts the edges</string>
     <string name="hs_degrees">%1$+.1f°</string>
+    <string name="hs_degrees_none">0°</string>
     <string name="hs_percent_fine">%1$.1f%%</string>
     <string name="hs_signed">%1$+.0f</string>
     <string name="hs_number">%1$.2f</string>

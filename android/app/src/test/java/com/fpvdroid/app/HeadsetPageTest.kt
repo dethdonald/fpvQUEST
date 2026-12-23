@@ -53,13 +53,16 @@ class HeadsetPageTest {
     private fun text(id: Int) = activity.getString(id)
     private fun row(title: Int) = all().filterIsInstance<SettingRow>().first { r -> all(r).any { it is android.widget.TextView && it.text == text(title) } }
 
-    private fun shoot(name: String, v: View, w: Int, h: Int) {
+    private fun shoot(name: String, v: View, w: Int, h: Int, under: (Canvas) -> Unit = {}) {
         v.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY),
             View.MeasureSpec.makeMeasureSpec(h, if (h > 0) View.MeasureSpec.EXACTLY else View.MeasureSpec.UNSPECIFIED))
         v.layout(0, 0, v.measuredWidth, v.measuredHeight)
         val b = Bitmap.createBitmap(v.measuredWidth, v.measuredHeight, Bitmap.Config.ARGB_8888)
         b.eraseColor(0xff101216.toInt())
-        v.draw(Canvas(b))
+        Canvas(b).let {
+            under(it)
+            v.draw(it)
+        }
         val dir = File(System.getProperty("fpvdroid.shots") ?: "build/menu-shots").also { it.mkdirs() }
         File(dir, "$name.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
         // a control must not be squeezed out of its row
@@ -75,6 +78,46 @@ class HeadsetPageTest {
         for ((i, n) in listOf("screen", "eyes", "comfort", "control", "app").withIndex()) {
             page.show(i)
             shoot("headset-$n", page.page, (700 * d).roundToInt(), 0)
+        }
+    }
+
+    private fun live() {
+        s.band = 'R'
+        s.channelMhz = 5769
+        val info = WatchInfo("R4", 5769, offsetMhz = 0.3, format = "NTSC", snrA = 27.0, reception = Reception.Lock(98), usb = 100,
+            rateMsps = 40, gainDb = 30, load = 46, phone = PhoneReading(54, 36.4))
+        menu.render(MenuState(tone = Tone.LIVE, headline = "R4 \u00b7 5769 MHz", detail = "NTSC \u00b7 60 fps \u00b7 27 dB", radioReady = true,
+            locked = true, found = listOf(Found(5769.2, "R4", 31f, "NTSC"), Found(5843.0, "R6", 22f, "NTSC")), info = info,
+            record = RecordState.Ready(VideoStd.NTSC)))
+    }
+
+    /** The other tabs in the headset's window; and below, what is over the picture in flight, with a sky and field for one. */
+    @Test fun tabs() {
+        val d = activity.resources.displayMetrics.density
+        live()
+        for (t in Tab.entries) {
+            menu.showTab(t, animate = false)
+            shoot("headset-tab-${t.name.lowercase()}", menu, (960 * d).roundToInt(), (600 * d).roundToInt())
+        }
+    }
+
+    /** ... at the overlay's own size and density (QuestActivity). */
+    @Test @Config(sdk = [35], qualifiers = "w960dp-h540dp-land-320dpi")
+    fun flying() {
+        live()
+        menu.close()
+        val w = 1920
+        val h = 1080
+        menu.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY))
+        menu.layout(0, 0, w, h)
+        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(1))
+        shoot("headset-flying", menu, w, h) { c ->
+            val at = pictureBox(w.toFloat(), h.toFloat(), s.view)
+            c.drawColor(android.graphics.Color.BLACK)
+            c.drawRect(at.left, at.top, at.right, at.bottom, android.graphics.Paint().apply {
+                shader = android.graphics.LinearGradient(0f, at.top, 0f, at.bottom, intArrayOf(0xff4a8cc8.toInt(), 0xffa9c6d8.toInt(),
+                    0xff5d7a3c.toInt(), 0xff36501f.toInt()), floatArrayOf(0f, 0.5f, 0.52f, 1f), android.graphics.Shader.TileMode.CLAMP)
+            })
         }
     }
 
