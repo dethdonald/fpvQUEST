@@ -5,6 +5,8 @@ import android.content.Context
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.media.AudioManager
+import android.os.Handler
+import android.os.Looper
 import android.view.Gravity
 import android.view.View
 import android.widget.FrameLayout
@@ -57,6 +59,7 @@ class HandCues(ctx: Context, private val s: Settings, private val click: () -> U
     private var grab = 0          // 1 the screen is moved, 2 resized
     private var size = ""
     private var said: String? = null   // for a moment, whatever the hands do
+    private val timer = Handler(Looper.getMainLooper())   // (a view's own waits until it is attached)
     private val unsay = Runnable {
         said = null
         show()
@@ -122,8 +125,8 @@ class HandCues(ctx: Context, private val s: Settings, private val click: () -> U
 
     private fun say(id: Int, ms: Long = 1500) {
         said = str(id)
-        removeCallbacks(unsay)
-        postDelayed(unsay, ms)
+        timer.removeCallbacks(unsay)
+        timer.postDelayed(unsay, ms)
         show()
     }
 

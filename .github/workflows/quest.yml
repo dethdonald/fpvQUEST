@@ -103,6 +103,15 @@ jobs:
       - uses: DeterminateSystems/magic-nix-cache-action@v15
         with:
           use-flakehub: false
+      - uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ hashFiles('android/**/*.kts', 'android/gradle.properties') }}
+          restore-keys: gradle-
+      # (the plugins' servers refuse now and then: they are asked for by themselves first, a few times)
+      - run: nix-shell --run "cd android && for i in 1 2 3 4; do gradle --no-daemon help -q && break; sleep 20; done"
       - run: nix-shell --run "cd android && gradle --no-daemon testPhoneDebugUnitTest -Pshots=$PWD/shots"
       - uses: actions/upload-artifact@v4
         if: always()
