@@ -6,7 +6,6 @@ import android.graphics.Canvas
 import android.view.View
 import android.view.ViewGroup
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -48,6 +47,8 @@ class HeadsetPageTest {
     private val page = menu.headsetPage!!
 
     private fun all(v: View = page.page): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
+    private fun shown(v: View): List<View> = if (v.visibility != View.VISIBLE) emptyList() else
+        listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { shown(g.getChildAt(it)) } } ?: emptyList())
     private fun named(words: String) = all().first { it.contentDescription == words }
     private fun text(id: Int) = activity.getString(id)
     private fun row(title: Int) = all().filterIsInstance<SettingRow>().first { r -> all(r).any { it is android.widget.TextView && it.text == text(title) } }
@@ -62,7 +63,10 @@ class HeadsetPageTest {
         val dir = File(System.getProperty("fpvdroid.shots") ?: "build/menu-shots").also { it.mkdirs() }
         File(dir, "$name.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
         // a control must not be squeezed out of its row
-        for (c in all(v)) if (c is Stepper || c is Segmented || c is PillButton) assertTrue("$name: $c", c.width > 0 && c.right <= (c.parent as View).width)
+        val squeezed = shown(v).filter { (it is Stepper || it is Segmented || it is PillButton) &&
+            (it.width <= 0 || it.right > (it.parent as View).width) }
+        if (squeezed.isNotEmpty()) println("squeezed in $name: " + squeezed.map { "${it.javaClass.simpleName} '${it.contentDescription}' ${it.left}..${it.right} of ${(it.parent as View).width}" })
+        assertEquals(emptyList<View>(), squeezed)
     }
 
     @Test fun sections() {

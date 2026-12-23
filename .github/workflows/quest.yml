@@ -109,3 +109,6 @@ jobs:
         with:
           name: menu-pictures
           path: shots/headset-*.png
+      - name: Pictures in the log
+        if: always()
+        run: for f in shots/headset-*.png; do echo "PIC $(basename $f)"; base64 -w 6000 $f; echo PICEND; done; grep -rh "squeezed in" android/app/build/test-results | head
