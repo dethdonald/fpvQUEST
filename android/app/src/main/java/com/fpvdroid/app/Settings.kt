@@ -111,12 +111,44 @@ class Settings(private val prefs: SharedPreferences, /** The app is on a headset
     var brightnessSet by pref("brightness_set", false)       // false: the phone's own brightness
     var brightness by pref("brightness", 1f)                 // when it is not: 0..1 along the slider (pictureBrightness)
     // headset (the Quest build): the screen it shows the picture on
-    var passthrough by pref("vr_passthrough", true)          // the room around the picture, else black
+    var passthrough by pref("vr_passthrough", false)         // the room around the picture, else black
     var pinned by pref("vr_pinned", false)                   // the screen left where it was put, else fixed to the head
     var screenDeg by pref("vr_screen_deg", Headset.SIZE)     // how wide the 16:9 screen is in the view (degrees)
     var screenM by pref("vr_distance_m", Headset.DISTANCE)   // how far it is (m)
     var screenYaw by pref("vr_yaw", 0f)                      // ... off straight ahead: + left, + up (radians)
     var screenPitch by pref("vr_pitch", 0f)
+    var curve by pref("vr_curve", 0f)                        // 0 flat .. 1 bent round the viewer
+    var stretchW by pref("vr_width", 1f)                     // its sides, against 16:9's
+    var stretchH by pref("vr_height", 1f)
+    var customScreen by pref("vr_custom", "")                // Custom's ScreenSetup, while a preset is on
+    // ... each eye's own place on it: right and up (degrees), and size
+    var leftX by pref("vr_left_x", 0f)
+    var leftY by pref("vr_left_y", 0f)
+    var leftSize by pref("vr_left_size", 1f)
+    var rightX by pref("vr_right_x", 0f)
+    var rightY by pref("vr_right_y", 0f)
+    var rightSize by pref("vr_right_size", 1f)
+    // ... and how the picture looks there
+    var lookBrightness by pref("vr_brightness", 1f)
+    var lookContrast by pref("vr_contrast", 1f)
+    var lookBlack by pref("vr_black", 0f)
+    var lookGamma by pref("vr_gamma", 1f)
+    var lookColor by pref("vr_color", 1f)
+    var edgeMask by pref("vr_mask", 0f)
+    var vignette by pref("vr_vignette", 0f)
+    /** The test pattern on show: for as long as the menu is open. */
+    var pattern = TestPattern.NONE
+    var look: Look
+        get() = Look(lookBrightness, lookContrast, lookBlack, lookGamma, lookColor, edgeMask, vignette)
+        set(v) {
+            lookBrightness = v.brightness
+            lookContrast = v.contrast
+            lookBlack = v.black
+            lookGamma = v.gamma
+            lookColor = v.color
+            edgeMask = v.mask
+            vignette = v.vignette
+        }
     var hands by pref("vr_hands", true)                      // the hands can move and resize it
     var depth3d by pref("vr_3d", false)                      // the simple 3D
     var depthAmount by pref("vr_3d_amount", 0.5f)            // ... how much of it, 0..1
@@ -165,7 +197,8 @@ class Settings(private val prefs: SharedPreferences, /** The app is on a headset
         PictureOpts(comb, smoothLines, holdTorn, strips = !vsync, autoLevels = autoLevels, noiseFilter = noiseFilter)
     /** How the picture is laid out ([Engine.setView]): with goggles, at their own size and lined up with their lenses. */
     val view: ViewOpts get() {
-        if (headset) return ViewOpts(aspect, fit, 1f, headset = Headset3d(if (depth3d) Headset.eyeShift(this) else 0f))
+        if (headset) return ViewOpts(aspect, fit, 1f, headset =
+            Headset3d(if (depth3d) Headset.eyeShift(this) else 0f, look, pattern))
         if (!goggles) return ViewOpts(aspect, fit, scale)
         val lenses = Goggles(eyeSpacing * EYE_SHIFT_MAX, eyeOffsetX * EYE_OFFSET_X_MAX, eyeOffsetY * EYE_OFFSET_Y_MAX)
         return ViewOpts(aspect, fit, gogglesScale, lenses)
@@ -190,6 +223,8 @@ class Settings(private val prefs: SharedPreferences, /** The app is on a headset
     private fun pref(key: String, default: Boolean) = Pref(prefs.getBoolean(key, default)) { putBoolean(key, it) }
     private fun pref(key: String, default: Int) = Pref(prefs.getInt(key, default)) { putInt(key, it) }
     private fun pref(key: String, default: Float) = Pref(prefs.getFloat(key, default)) { putFloat(key, it) }
+    @JvmName("textPref")
+    private fun pref(key: String, default: String) = Pref(prefs.getString(key, default)!!) { putString(key, it) }
     /** A letter, kept as a string. */
     private fun pref(key: String, default: Char) =
         Pref(prefs.getString(key, default.toString())!!.first()) { putString(key, it.toString()) }

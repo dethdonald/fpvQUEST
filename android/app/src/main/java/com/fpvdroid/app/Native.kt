@@ -153,7 +153,16 @@ data class ViewOpts(val aspect: Float, val fit: Int, val scale: Float, val goggl
  * On a headset (the Quest build): each eye has a screen of its own, clear beside the picture. [depth]: the simple 3D,
  * how far each eye's picture is moved outward at its top, as a fraction of its width (0: flat; [Headset.eyeShift]).
  */
-data class Headset3d(val depth: Float)
+data class Headset3d(val depth: Float, val look: Look = Look(), val pattern: TestPattern = TestPattern.NONE)
+
+/** How a headset's picture looks (native/render/video_renderer.h, Look): as made here, just as it came. */
+data class Look(
+    val brightness: Float = 1f, val contrast: Float = 1f, val black: Float = 0f, val gamma: Float = 1f,
+    val color: Float = 1f, val mask: Float = 0f, val vignette: Float = 0f,
+)
+
+/** What the screen is set up by, in the native order: [GRID] over the picture, [EYES] a cross in halves, one to each eye. */
+enum class TestPattern(val label: Int) { NONE(R.string.hs_pattern_none), GRID(R.string.hs_pattern_grid), EYES(R.string.hs_pattern_eyes) }
 
 /** The two pictures lined up with the goggles' lenses, in fractions of the screen's width (offsetY: of its height). */
 data class Goggles(
@@ -199,11 +208,14 @@ object Native : Engine {
     override fun setView(view: ViewOpts) {
         val g = view.goggles
         setView(view.aspect, view.fit, view.scale, g != null, g?.eyeShift ?: 0f, g?.offsetX ?: 0f, g?.offsetY ?: 0f,
-            view.headset != null, view.headset?.depth ?: 0f)
+            view.headset != null, view.headset?.depth ?: 0f, view.headset?.run {
+                floatArrayOf(look.brightness, look.contrast, look.black, look.gamma, look.color, look.mask, look.vignette,
+                    pattern.ordinal.toFloat())
+            })
     }
     /** [setView] as JNI takes it: [stereo] for goggles, the rest of them 0 without. */
     private external fun setView(aspect: Float, fit: Int, scale: Float, stereo: Boolean, eyeShift: Float, offsetX: Float,
-                                 offsetY: Float, headset: Boolean, depth: Float)
+                                 offsetY: Float, headset: Boolean, depth: Float, look: FloatArray?)
     external override fun setBackdrop(on: Boolean, now: Boolean)
     external override fun setPreview(left: Int, top: Int, right: Int, bottom: Int, radius: Float)
     external override fun setCardLabel(label: String)

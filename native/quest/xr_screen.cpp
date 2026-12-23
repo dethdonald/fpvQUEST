@@ -65,6 +65,8 @@ struct XrScreen::Impl {
     std::mutex view_m;
     View want;
     std::atomic<bool> menu_request{false}, record_request{false};
+    std::atomic<bool> recentre{false};             // the right controller's B: the screen straight ahead again
+    bool curve_available = false;
     std::atomic<int> video_fps{0};
     std::atomic<float> hz{0};
     // Where the pinned screen was put (LOCAL space): the head then. Put anew when pinning is switched on, and when
@@ -86,7 +88,7 @@ struct XrScreen::Impl {
     pt::MenuGesture gesture;
     // The left controller's menu button.
     XrActionSet actions = XR_NULL_HANDLE;
-    XrAction menu = XR_NULL_HANDLE, record = XR_NULL_HANDLE;
+    XrAction menu = XR_NULL_HANDLE, record = XR_NULL_HANDLE, centre = XR_NULL_HANDLE;
     bool buttons_ok = false;
     // Passthrough (XR_FB_passthrough), paused while the view does not want it.
     bool passthrough_available = false, passthrough_running = false;
@@ -189,6 +191,8 @@ bool XrScreen::init(JavaVM* vm, jobject activity) {
     if (d.passthrough_available) exts.push_back(XR_FB_PASSTHROUGH_EXTENSION_NAME);
     const bool rate_ext = has(XR_FB_DISPLAY_REFRESH_RATE_EXTENSION_NAME);
     if (rate_ext) exts.push_back(XR_FB_DISPLAY_REFRESH_RATE_EXTENSION_NAME);
+    d.curve_available = has(XR_KHR_COMPOSITION_LAYER_CYLINDER_EXTENSION_NAME);
+    if (d.curve_available) exts.push_back(XR_KHR_COMPOSITION_LAYER_CYLINDER_EXTENSION_NAME);
     const bool perf_ext = has(XR_EXT_PERFORMANCE_SETTINGS_EXTENSION_NAME);
     if (perf_ext) exts.push_back(XR_EXT_PERFORMANCE_SETTINGS_EXTENSION_NAME);
     LOG("xr: hand tracking %s, passthrough %s", hand_ext ? "available" : "NOT available",
@@ -286,7 +290,7 @@ void XrScreen::Impl::make_hands() {
     }
 }
 
-// The left controller's menu button (≡) and the right one's A, for when controllers are in hand.
+// The left controller's menu button (≡) and the right one's A and B, for when controllers are in hand.
 void XrScreen::Impl::make_actions() {
     XrActionSetCreateInfo asi{XR_TYPE_ACTION_SET_CREATE_INFO};
     strcpy(asi.actionSetName, "fpvdroid");
@@ -301,13 +305,14 @@ void XrScreen::Impl::make_actions() {
         b.action = action;
         return ok(xrStringToPath(instance, path, &b.binding), "button path");
     };
-    XrActionSuggestedBinding bindings[2];
+    XrActionSuggestedBinding bindings[3];
     if (!button(menu, "menu", "Menu", "/user/hand/left/input/menu/click", bindings[0]) ||
-        !button(record, "record", "Record", "/user/hand/right/input/a/click", bindings[1]))
+        !button(record, "record", "Record", "/user/hand/right/input/a/click", bindings[1]) ||
+        !button(centre, "centre", "Center the screen", "/user/hand/right/input/b/click", bindings[2]))
         return;
     XrInteractionProfileSuggestedBinding sb{XR_TYPE_INTERACTION_PROFILE_SUGGESTED_BINDING};
     xrStringToPath(instance, "/interaction_profiles/oculus/touch_controller", &sb.interactionProfile);
-    sb.countSuggestedBindings = 2;
+    sb.countSuggestedBindings = 3;
     sb.suggestedBindings = bindings;
     if (!ok(xrSuggestInteractionProfileBindings(instance, &sb), "button bindings")) return;
     XrSessionActionSetsAttachInfo at{XR_TYPE_SESSION_ACTION_SETS_ATTACH_INFO};
@@ -362,6 +367,8 @@ bool XrScreen::take_grab(ScreenGrab::Mode& mode, Placement& at) {
 bool XrScreen::take_record() { return d_->record_request.exchange(false); }
 bool XrScreen::take_menu() { return d_->menu_request.exchange(false); }
 
+void XrScreen::center() { d_->recentre = true; }
+bool XrScreen::curve_available() const { return d_->curve_available; }
 bool XrScreen::passthrough_available() const { return d_->passthrough_available; }
 
 void XrScreen::Impl::handle_events() {
@@ -479,6 +486,10 @@ void XrScreen::Impl::button_frame() {
         record_request = true;
         LOG("xr: record button");
     }
+    if (pressed(centre)) {
+        recentre = true;
+        LOG("xr: center button");
+    }
 }
 
 // The pinned screen has a place in the room, or is given one: where the head is and looks at `t`. False while the
@@ -536,6 +547,13 @@ bool XrScreen::frame() {
     }
     d.button_frame();
     v.at = held_to(v.at, !v.pinned);
+    if (d.recentre.exchange(false)) {
+        d.anchored = false;   // pinned: put anew, where the head looks now
+        v.at.yaw = v.at.pitch = 0;
+        d.tell = true;
+        d.told_mode = ScreenGrab::Mode::None;
+        d.told_at = v.at;
+    }
     XrSpace space = d.view;
     if (!v.pinned) d.anchored = false;
     else if (d.place(fs.predictedDisplayTime, v)) space = d.local;
@@ -546,29 +564,45 @@ bool XrScreen::frame() {
     }
     const Spot s = space == d.local && d.local ? placed(d.anchor, v.at.distance_m, v.at.yaw, v.at.pitch)
                                                : spot(v.at.yaw, v.at.pitch, v.at.distance_m);
-    XrPosef pose;
-    pose.position = {s.x, s.y, s.z};
-    pose.orientation = {s.qx, s.qy, s.qz, s.qw};
-    const float width = screen_width(v.at.size_deg, v.at.distance_m);
+    const float width = screen_width(v.at.size_deg, v.at.distance_m) * v.wide;
+    const float height = width / v.wide * v.high * kEyeH / kEyeW;
     // A producer's surface holds its rows top down; the compositor reads them bottom up.
     XrCompositionLayerImageLayoutFB flip{XR_TYPE_COMPOSITION_LAYER_IMAGE_LAYOUT_FB};
     flip.flags = XR_COMPOSITION_LAYER_IMAGE_LAYOUT_VERTICAL_FLIP_BIT_FB;
-    XrCompositionLayerQuad left{XR_TYPE_COMPOSITION_LAYER_QUAD};
-    left.next = &flip;
-    // Clear beside the picture, and premultiplied, as Android's own composition is: no UNPREMULTIPLIED bit.
-    left.layerFlags = XR_COMPOSITION_LAYER_BLEND_TEXTURE_SOURCE_ALPHA_BIT;
-    left.space = space;
-    left.eyeVisibility = XR_EYE_VISIBILITY_LEFT;
-    left.subImage.swapchain = d.picture;
-    left.subImage.imageRect = {{0, 0}, {kEyeW, kEyeH}};
-    left.pose = pose;
-    left.size = {width, width * kEyeH / kEyeW};
-    XrCompositionLayerQuad right = left;
-    right.eyeVisibility = XR_EYE_VISIBILITY_RIGHT;
-    right.subImage.imageRect.offset.x = kEyeW;
-    XrCompositionLayerQuad overlay = left;
-    overlay.eyeVisibility = XR_EYE_VISIBILITY_BOTH;
-    overlay.subImage.swapchain = d.overlay;
+    // One of the screens, flat or curved: the picture's and the overlay's, each eye's where that eye has it.
+    XrCompositionLayerQuad flat[4];
+    XrCompositionLayerCylinderKHR curved[4];
+    const bool curve = d.curve_available && v.curve >= kFlat;
+    const auto screen = [&](int i, int eye, XrEyeVisibility seen, XrSwapchain chain, int from) {
+        const View::Eye& e = v.eye[eye];
+        // Clear beside the picture, and premultiplied, as Android's own composition is: no UNPREMULTIPLIED bit.
+        constexpr XrCompositionLayerFlags kFlags = XR_COMPOSITION_LAYER_BLEND_TEXTURE_SOURCE_ALPHA_BIT;
+        const XrSwapchainSubImage image{chain, {{from, 0}, {kEyeW, kEyeH}}, 0};
+        const auto pose_of = [](const Spot& p) { return XrPosef{{p.qx, p.qy, p.qz, p.qw}, {p.x, p.y, p.z}}; };
+        if (curve) {
+            const Bend b = bend(v.curve, width * e.scale, v.at.distance_m);
+            curved[i] = {XR_TYPE_COMPOSITION_LAYER_CYLINDER_KHR};
+            curved[i].next = &flip;
+            curved[i].layerFlags = kFlags;
+            curved[i].space = space;
+            curved[i].eyeVisibility = seen;
+            curved[i].subImage = image;
+            curved[i].pose = pose_of(moved(s, e.right, e.up, b.radius));   // its axis, that far before its middle
+            curved[i].radius = b.radius;
+            curved[i].centralAngle = b.angle;
+            curved[i].aspectRatio = width / height;
+            return (const XrCompositionLayerBaseHeader*)&curved[i];
+        }
+        flat[i] = {XR_TYPE_COMPOSITION_LAYER_QUAD};
+        flat[i].next = &flip;
+        flat[i].layerFlags = kFlags;
+        flat[i].space = space;
+        flat[i].eyeVisibility = seen;
+        flat[i].subImage = image;
+        flat[i].pose = pose_of(moved(s, e.right, e.up, 0));
+        flat[i].size = {width * e.scale, height * e.scale};
+        return (const XrCompositionLayerBaseHeader*)&flat[i];
+    };
 
     // Passthrough behind it all, running only while wanted.
     const bool want_passthrough = d.passthrough_available && v.passthrough;
@@ -587,13 +621,16 @@ bool XrScreen::frame() {
     room.flags = XR_COMPOSITION_LAYER_BLEND_TEXTURE_SOURCE_ALPHA_BIT;
     room.layerHandle = d.passthrough_layer;
 
-    const XrCompositionLayerBaseHeader* layers[4];
+    const XrCompositionLayerBaseHeader* layers[5];
     uint32_t count = 0;
     if (fs.shouldRender) {
         if (d.passthrough_running) layers[count++] = (XrCompositionLayerBaseHeader*)&room;
-        layers[count++] = (XrCompositionLayerBaseHeader*)&left;
-        layers[count++] = (XrCompositionLayerBaseHeader*)&right;
-        layers[count++] = (XrCompositionLayerBaseHeader*)&overlay;
+        layers[count++] = screen(0, 0, XR_EYE_VISIBILITY_LEFT, d.picture, 0);
+        layers[count++] = screen(1, 1, XR_EYE_VISIBILITY_RIGHT, d.picture, kEyeW);
+        const View::Eye &l = v.eye[0], &r = v.eye[1];
+        const bool alike = l.right == r.right && l.up == r.up && l.scale == r.scale;
+        layers[count++] = screen(2, 0, alike ? XR_EYE_VISIBILITY_BOTH : XR_EYE_VISIBILITY_LEFT, d.overlay, 0);
+        if (!alike) layers[count++] = screen(3, 1, XR_EYE_VISIBILITY_RIGHT, d.overlay, 0);
         ++d.rendered;
     }
     XrFrameEndInfo ei{XR_TYPE_FRAME_END_INFO};

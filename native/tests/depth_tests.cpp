@@ -126,6 +126,52 @@ int main() {
     if (whole[i + 3] == 255 && std::abs(int(whole[i]) - int(strips[i])) > 1) differ++;
   check(differ == 0, "strips add up to the whole picture");
 
+  // Look: neutral is the picture to the bit; each part of it does what it says, over the bars beside nothing
+  r.draw(t.fbo, kW, kH, flat, scene);
+  const auto plain = t.read();
+  const auto with = [&](auto set) {
+    kp::ViewOpts v = flat;
+    set(v);
+    r.draw(t.fbo, kW, kH, v, scene);
+    return t.read();
+  };
+  const auto at = [&](const std::vector<uint8_t> &px, int x, int y) { return int(px[(size_t(y) * kW + x) * 4]); };
+  const int mid = kEye / 2, left = (kEye - int(pic_w)) / 2;   // the bright bar; the picture's left edge
+  check(with([](auto &) {}) == plain, "a neutral look changes nothing");
+  const auto half = with([](auto &v) { v.look.brightness = 0.5f; });
+  check(std::abs(at(half, mid, 500) * 2 - at(plain, mid, 500)) <= 2, "half the brightness is half the light");
+  const auto lift = with([](auto &v) { v.look.black = 0.1f; });
+  check(std::abs(at(lift, mid + 200, 500) - at(plain, mid + 200, 500) - 25) <= 2, "black is lifted");
+  const auto gam = with([](auto &v) { v.look.gamma = 1.5f; });
+  check(at(gam, mid + 200, 500) > at(plain, mid + 200, 500) + 10, "more gamma: brighter greys");
+  const auto con = with([](auto &v) { v.look.contrast = 0.5f; });
+  check(at(con, mid, 500) < at(plain, mid, 500) - 30 && at(con, mid + 200, 500) > at(plain, mid + 200, 500) + 30, "less contrast");
+  const auto cut = with([](auto &v) { v.look.mask = 0.1f; });
+  for (int e : {0, 1}) {
+    check(alpha(cut, e * kEye + left + int(pic_w * 0.09), 500) == 0 && alpha(cut, e * kEye + left + int(pic_w * 0.11), 500) == 255, "masked at the sides");
+    check(alpha(cut, e * kEye + mid, int(kH * 0.09)) == 0 && alpha(cut, e * kEye + mid, int(kH * 0.11)) == 255, "... and above");
+  }
+  const auto wide_cut = with([](auto &v) { v.look.mask = 0.1f; v.fit = kp::Fit::Crop; });   // of what is seen, not of what is cut off
+  check(alpha(wide_cut, int(kEye * 0.09), 500) == 0 && alpha(wide_cut, mid, int(kH * 0.09)) == 0 && alpha(wide_cut, mid, int(kH * 0.11)) == 255, "cropped: masked at the window");
+  const auto vig = with([](auto &v) { v.look.vignette = 1; });
+  check(at(vig, mid, 540) == at(plain, mid, 540) && at(vig, left + 20, 20) < 4 && alpha(vig, left + 20, 20) == 255, "the corners darkened, not cleared");
+  // the patterns: the same grid in both eyes; the cross in halves, neither eye's half in the other
+  const auto grid = with([](auto &v) { v.pattern = kp::Pattern::Grid; });
+  bool same = true;
+  for (int y = 0; y < kH; y += 7)
+    for (int x = 0; x < kEye; x += 3) same = same && std::abs(at(grid, x, y) - at(grid, kEye + x, y)) <= 1;
+  check(same && at(grid, left + 1, 300) > 200 && at(grid, mid + 200, 550) < at(plain, mid + 200, 550), "the grid");
+  const auto eyes = with([](auto &v) { v.pattern = kp::Pattern::Eyes; });
+  const int dn = kH / 2 + 150, up = kH / 2 - 150;
+  check(at(eyes, mid, up) > 200 && at(eyes, mid, dn) == 0 && at(eyes, kEye + mid, up) == 0 && at(eyes, kEye + mid, dn) > 200, "the upright halves");
+  check(at(eyes, mid - 150, kH / 2) > 200 && at(eyes, mid + 150, kH / 2) == 0 && at(eyes, kEye + mid + 150, kH / 2) > 200 && at(eyes, kEye + mid - 150, kH / 2) == 0, "the level halves");
+  check(alpha(eyes, 5, 5) == 255, "on black: the room does not show");
+  r.upload(first.data(), kFw, kFh, 0, 100);
+  kp::ViewOpts look = flat;
+  look.pattern = kp::Pattern::Grid;
+  r.draw(t.fbo, kW, kH, look, scene);
+  check(!r.draw_band(t.fbo, kW, kH, look, scene, 0, 100), "no strips under a pattern");
+
   if (const GLenum e = glGetError(); e != GL_NO_ERROR) check(false, "a GL error");
   r.destroy();
   if (!failed) std::printf("depth: ok\n");

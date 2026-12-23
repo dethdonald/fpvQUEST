@@ -21,6 +21,10 @@ struct View {
     bool pinned = false;        // the screen stays where it was put, else it goes with the head
     bool hands = true;          // the hands can move and resize the screen (ScreenGrab)
     Placement at;
+    float curve = 0;            // 0 flat .. 1 bent round the viewer (bend)
+    float wide = 1, high = 1;   // the screen's sides, against the 16:9 that `at` gives it
+    // Each eye's screen moved in its own plane (m), and its size: how the two pictures are lined up for the wearer.
+    struct Eye { float right = 0, up = 0, scale = 1; } eye[2];
 };
 
 constexpr int kEyeW = 1920, kEyeH = 1080;   // an eye's screen, and the overlay
@@ -39,6 +43,8 @@ class XrScreen {
     bool frame();
     // From the next frame. Newly pinned: where the head looks then.
     void set_view(const View& v);
+    // The screen straight ahead again, as the right controller's B does; from any thread.
+    void center();
     // The camera's rate (pictures a second, 0: not known): the headset's refresh follows it.
     void follow_video(int fps);
     // The headset's refresh rate now (0 before the first frame).
@@ -51,6 +57,8 @@ class XrScreen {
     bool take_grab(ScreenGrab::Mode& mode, Placement& at);
     // The right controller's A button: true once per press.
     bool take_record();
+    // Whether the screen can be curved (XR_KHR_composition_layer_cylinder); fixed once init has returned.
+    bool curve_available() const;
     // Whether the headset has passthrough; fixed once init has returned.
     bool passthrough_available() const;
 

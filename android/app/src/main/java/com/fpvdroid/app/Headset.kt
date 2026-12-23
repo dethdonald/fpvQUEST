@@ -1,6 +1,7 @@
 package com.fpvdroid.app
 
 import kotlin.math.PI
+import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.tan
 
@@ -33,13 +34,79 @@ object Headset {
         pictureBox(16f, 9f, view).let { it.right - it.left } / 16f * screenWidthM(deg, m)
 
     /** How far each eye's picture is moved outward at its top, as a fraction of the picture's width, for the 3D
-     * [amount] (0..1) on a screen [deg] wide, [m] away. */
-    fun eyeShift(view: ViewOpts, amount: Float, deg: Float, m: Float): Float {
-        val width = pictureWidthM(view, deg, m)
+     * [amount] (0..1) on a screen [deg] wide, [m] away, [wide] times 16:9's width; the eyes' own places ([eyes]) have
+     * them [apart] already (m). */
+    fun eyeShift(view: ViewOpts, amount: Float, deg: Float, m: Float, wide: Float = 1f, apart: Float = 0f): Float {
+        val width = pictureWidthM(view, deg, m) * wide
         if (!(width > 0)) return 0f
-        val apart = min(amount.coerceIn(0f, 1f) * DEPTH_DEG * PI.toFloat() / 180 * m, APART_MAX_M)
-        return apart / 2 / width
+        val more = min(amount.coerceIn(0f, 1f) * DEPTH_DEG * PI.toFloat() / 180 * m, APART_MAX_M - max(0f, apart))
+        return (more / 2 / width).coerceIn(0f, 0.05f)
     }
 
-    fun eyeShift(s: Settings): Float = eyeShift(ViewOpts(s.aspect, s.fit, 1f), s.depthAmount, s.screenDeg, s.screenM)
+    fun eyeShift(s: Settings): Float = eyeShift(ViewOpts(s.aspect, s.fit, 1f), s.depthAmount, s.screenDeg, s.screenM,
+        s.stretchW, eyes(s).let { it[3] - it[0] })
+
+    /**
+     * Each eye's own place on the screen, for native/quest: right and up (m) and size, the left eye's and the right's,
+     * from the degrees they are set in. The two are never set further apart than [APART_MAX_M]: that would have the eyes
+     * turn outward.
+     */
+    fun eyes(s: Settings) = eyes(s.leftX, s.leftY, s.leftSize, s.rightX, s.rightY, s.rightSize, s.screenM)
+
+    fun eyes(leftX: Float, leftY: Float, leftSize: Float, rightX: Float, rightY: Float, rightSize: Float, m: Float): FloatArray {
+        fun metres(deg: Float) = m * tan(deg * PI.toFloat() / 180)
+        val over = max(0f, metres(rightX) - metres(leftX) - APART_MAX_M) / 2
+        return floatArrayOf(metres(leftX) + over, metres(leftY), leftSize, metres(rightX) - over, metres(rightY), rightSize)
+    }
+}
+
+/** How the screen is set up: what a preset sets, and what Custom keeps. */
+data class ScreenSetup(
+    val deg: Float = Headset.SIZE, val m: Float = Headset.DISTANCE, val curve: Float = 0f, val wide: Float = 1f,
+    val high: Float = 1f, val yaw: Float = 0f, val pitch: Float = 0f, val mask: Float = 0f, val vignette: Float = 0f,
+    val passthrough: Boolean = false,
+) {
+    fun kept() = listOf(deg, m, curve, wide, high, yaw, pitch, mask, vignette, if (passthrough) 1f else 0f).joinToString(" ")
+
+    fun to(s: Settings) {
+        s.screenDeg = deg
+        s.screenM = m
+        s.curve = curve
+        s.stretchW = wide
+        s.stretchH = high
+        s.screenYaw = yaw
+        s.screenPitch = pitch
+        s.edgeMask = mask
+        s.vignette = vignette
+        s.passthrough = passthrough
+    }
+
+    companion object {
+        fun of(s: Settings) = ScreenSetup(s.screenDeg, s.screenM, s.curve, s.stretchW, s.stretchH, s.screenYaw, s.screenPitch,
+            s.edgeMask, s.vignette, s.passthrough)
+
+        /** What [kept] wrote; null: nothing, or not that. */
+        fun from(kept: String): ScreenSetup? {
+            val v = kept.split(' ').mapNotNull { it.toFloatOrNull() }.filter { it.isFinite() }
+            return if (v.size != 10) null else ScreenSetup(v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7], v[8], v[9] != 0f)
+        }
+    }
+}
+
+/** The screen's presets, in the menu's order. A 4:3 picture takes three quarters of the screen's width. */
+enum class ScreenPreset(val label: Int, val setup: ScreenSetup?) {
+    TRADITIONAL(R.string.hs_traditional, ScreenSetup()),
+    IMMERSIVE(R.string.hs_immersive, ScreenSetup(deg = 85f, curve = 0.35f)),
+    COMPACT(R.string.hs_compact, ScreenSetup(deg = 40f)),
+    CUSTOM(R.string.hs_custom, null);
+
+    companion object {
+        /** The one the settings are: Custom as soon as anything of it has been changed. */
+        fun of(s: Settings) = ScreenSetup.of(s).let { now -> entries.firstOrNull { it.setup == now } ?: CUSTOM }
+
+        fun choose(p: ScreenPreset, s: Settings) {
+            if (of(s) == CUSTOM) s.customScreen = ScreenSetup.of(s).kept()
+            (p.setup ?: ScreenSetup.from(s.customScreen))?.to(s)
+        }
+    }
 }

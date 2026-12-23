@@ -68,6 +68,10 @@ uniform int u_bicubic;
 uniform vec4 u_clip;      // the window, in framebuffer pixels from the bottom left: x0 y0 x1 y1
 uniform float u_radius;   // its corners' radius, pixels
 uniform float u_depth;    // the simple 3D (ViewOpts::depth), + for the left eye, - for the right
+uniform int u_look;       // the four below say something (Look): 0, the picture as it came
+uniform vec4 u_tone;      // brightness, contrast, black, 1 / gamma
+uniform vec3 u_edge;      // saturation, mask, vignette
+uniform vec4 u_shown;     // the part of the picture inside its window, in its own 0..1
 #ifdef LAYERED
 uniform sampler2D u_layer;  // of the picture's size, each pixel clear (0, 0, 0, 0) or opaque
 #endif
@@ -111,12 +115,56 @@ void main() {
     uv.x += u_depth * (1.0 - t * t * (1.0 + BEND) / (t + BEND));
     cover = clamp(min(uv.x, 1.0 - uv.x) / max(fwidth(v_uv.x), 1e-6) + 0.5, 0.0, 1.0);
   }
-  vec4 c = vec4(u_bicubic != 0 ? bicubic(uv) : texture(u_tex, uv).rgb, 1.0) * cover;
+  vec4 c = vec4(u_bicubic != 0 ? bicubic(uv) : texture(u_tex, uv).rgb, 1.0);
+  if (u_look != 0) {
+    c.rgb = mix(vec3(dot(c.rgb, vec3(0.299, 0.587, 0.114))), c.rgb, u_edge.x);
+    c.rgb = clamp((c.rgb - 0.5) * u_tone.y + 0.5 + u_tone.z, 0.0, 1.0);
+    c.rgb = pow(c.rgb, vec3(u_tone.w));
+  }
+  c *= cover;
 #ifdef LAYERED
   vec4 l = texture(u_layer, v_uv);   // not moved: an OSD stays in the screen's own plane, before the picture
   c = c * (1.0 - l.a) + l;
 #endif
+  if (u_look != 0) {
+    vec2 size = u_shown.zw - u_shown.xy, at = (v_uv - u_shown.xy) / size;
+    vec2 in_px = (min(at, 1.0 - at) - u_edge.y) * size / max(fwidth(v_uv), vec2(1e-6));
+    vec2 kept = u_edge.y > 0.0 ? clamp(in_px + 0.5, 0.0, 1.0) : vec2(1.0);
+    c *= kept.x * kept.y;
+    c.rgb *= u_tone.x * (1.0 - u_edge.z * smoothstep(0.45, 1.0, length(at * 2.0 - 1.0) * 0.7071));
+  }
   o_col = vec4(c.rgb * (u_gain * a), c.a * u_alpha * a);
+}
+)";
+
+// The test patterns (Pattern), u_mode 1: Grid, 2 and 3: Eyes, the left's and the right's. Lines at least a pixel wide.
+const char *kPatternFs = R"(
+precision highp float;
+in vec2 v_uv;
+uniform vec2 u_px;        // the rectangle it fills, in pixels
+uniform int u_mode;
+out vec4 o_col;
+float line(float d, float w) { return clamp(w * 0.5 + 0.5 - abs(d), 0.0, 1.0); }
+void main() {
+  vec2 p = v_uv * u_px, m = p - 0.5 * u_px;
+  float h = u_px.y;
+  if (u_mode == 1) {
+    vec2 cell = u_px / vec2(8.0, 6.0), g = abs(fract(p / cell + 0.5) - 0.5) * cell;
+    float thin = max(line(g.x, 1.5), line(g.y, 1.5)) * 0.35;
+    float rings = max(line(length(m) - 0.25 * h, 2.0), line(length(m) - 0.45 * h, 2.0)) * 0.6;
+    float cross = max(line(m.x, 3.0) * step(abs(m.y), 0.08 * h), line(m.y, 3.0) * step(abs(m.x), 0.08 * h));
+    vec2 e = min(p, u_px - p);
+    float edge = 1.0 - step(4.0, min(e.x, e.y));
+    vec3 c = mix(vec3(max(thin, rings)), vec3(0.35, 0.85, 1.0), cross);
+    c = mix(c, vec3(1.0), edge);
+    float k = max(max(thin, rings), max(cross, edge));
+    o_col = vec4(c * (k > 0.0 ? 1.0 : 0.0), max(k, 0.45));
+  } else {
+    vec2 q = u_mode == 2 ? -m : m;   // the left eye's half goes up and to the left (y is down)
+    float from = 0.02 * h, to = 0.3 * h;
+    float k = max(line(m.x, 4.0) * step(from, q.y) * step(q.y, to), line(m.y, 4.0) * step(from, q.x) * step(q.x, to));
+    o_col = vec4(vec3(1.0) * k, 1.0);
+  }
 }
 )";
 
@@ -144,6 +192,7 @@ VideoRenderer::Program VideoRenderer::make_program(bool layered) {
   p.rect = at("u_rect"), p.size = at("u_size"), p.gain = at("u_gain"), p.alpha = at("u_alpha");
   p.bicubic = at("u_bicubic"), p.clip = at("u_clip"), p.radius = at("u_radius");
   p.depth = at("u_depth");
+  p.look = at("u_look"), p.tone = at("u_tone"), p.edge = at("u_edge"), p.shown = at("u_shown");
   glUseProgram(p.id);
   glUniform1i(at("u_tex"), 0);
   if (layered) glUniform1i(at("u_layer"), kLayerUnit);
@@ -179,12 +228,14 @@ void VideoRenderer::destroy(bool context_alive) {
     if (_copy_fbo) glDeleteFramebuffers(1, &_copy_fbo);
     if (_plain.id) glDeleteProgram(_plain.id);
     if (_layered.id) glDeleteProgram(_layered.id);
+    if (_pattern) glDeleteProgram(_pattern);
     if (_vbo) glDeleteBuffers(1, &_vbo);
     if (_vao) glDeleteVertexArrays(1, &_vao);
     if (_tex) glDeleteTextures(1, &_tex);
     if (_card) glDeleteTextures(1, &_card);
   }
   _plain = _layered = {};
+  _pattern = 0;
   _copy_fbo = 0;
   _vbo = _vao = _tex = _card = 0;
   _tex_w = _tex_h = _card_w = _card_h = 0;
@@ -252,6 +303,15 @@ void VideoRenderer::quad(const Program &p, const Place &at, unsigned tex, int te
   glUniform4fv(p.clip, 1, at.clip);
   glUniform1f(p.radius, at.radius);
   glUniform1f(p.depth, at.depth);
+  const Look &k = at.look;
+  const bool look = !(k == Look{});
+  glUniform1i(p.look, look ? 1 : 0);
+  if (look) {
+    glUniform4f(p.tone, std::clamp(k.brightness, 0.f, 1.f), std::clamp(k.contrast, 0.f, 3.f), std::clamp(k.black, -0.5f, 0.5f),
+                1 / std::clamp(k.gamma, 0.2f, 5.f));
+    glUniform3f(p.edge, std::clamp(k.saturation, 0.f, 3.f), std::clamp(k.mask, 0.f, 0.4f), std::clamp(k.vignette, 0.f, 1.f));
+    glUniform4fv(p.shown, 1, at.shown);
+  }
   glBindTexture(GL_TEXTURE_2D, tex);
   glUniform2f(p.size, static_cast<float>(tex_w), static_cast<float>(tex_h));
   glUniform1f(p.gain, gain);
@@ -260,9 +320,25 @@ void VideoRenderer::quad(const Program &p, const Place &at, unsigned tex, int te
   glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
 }
 
+// A test pattern over the rectangle `on` (viewport pixels; the scissor already set), laid over what is there.
+void VideoRenderer::draw_pattern(const Rect &on, int mode, float vw, float vh) {
+  if (!_pattern) {
+    _pattern = gl_program(kQuadVs, "", kPatternFs);
+    if (!_pattern) return;
+    _pattern_rect = glGetUniformLocation(_pattern, "u_rect");
+    _pattern_px = glGetUniformLocation(_pattern, "u_px");
+    _pattern_mode = glGetUniformLocation(_pattern, "u_mode");
+  }
+  glUseProgram(_pattern);
+  glUniform4f(_pattern_rect, 2 * on.x / vw - 1, 1 - 2 * on.y / vh, 2 * (on.x + on.w) / vw - 1, 1 - 2 * (on.y + on.h) / vh);
+  glUniform2f(_pattern_px, on.w, on.h);
+  glUniform1i(_pattern_mode, mode);
+  glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+}
+
 void VideoRenderer::draw(unsigned target, int view_w, int view_h, const ViewOpts &o, const Scene &s) {
   paint(target, view_w, view_h, o, s, nullptr);
-  _drawn = Drawn{true, _plain.id && _have && s.gain >= 1 && s.inset <= 0, target, view_w, view_h, o, s};
+  _drawn = Drawn{true, _plain.id && _have && s.gain >= 1 && s.inset <= 0 && o.pattern == Pattern::None, target, view_w, view_h, o, s};
 }
 
 bool VideoRenderer::draw_band(unsigned target, int view_w, int view_h, const ViewOpts &o, const Scene &s, int y0,
@@ -341,12 +417,22 @@ void VideoRenderer::paint(unsigned target, int view_w, int view_h, const ViewOpt
     Place at{{2 * r.x / vw - 1, 1 - 2 * r.y / vh, 2 * (r.x + r.w) / vw - 1, 1 - 2 * (r.y + r.h) / vh},
                    {win.x, vh - win.y - win.h, win.x + win.w, vh - win.y},
                    std::min(s.preview.radius * t, 0.5f * std::min(win.w, win.h))};
+    // what of it is inside the window
+    const Rect vis{std::max(r.x, win.x), std::max(r.y, win.y), std::min(r.x + r.w, win.x + win.w) - std::max(r.x, win.x),
+                   std::min(r.y + r.h, win.y + win.h) - std::max(r.y, win.y)};
+    if (o.stereo && vis.w > 0 && vis.h > 0) {
+      at.look = o.look;
+      at.shown[0] = (vis.x - r.x) / r.w, at.shown[1] = (vis.y - r.y) / r.h;
+      at.shown[2] = (vis.x + vis.w - r.x) / r.w, at.shown[3] = (vis.y + vis.h - r.y) / r.h;
+    }
     // the card where the picture is not (bicubic only where it is enlarged: smaller, its levels do better), then
     // the picture over it, or added to it while the two cross-fade
     if (card) quad(_plain, at, _card, _card_w, _card_h, (1 - g) * card_level, 1, r.w >= _card_w);
     if (o.stereo) at.depth = (i == 0 ? 1.f : -1.f) * std::clamp(o.depth, 0.f, 0.05f) * (1 - t);  // (the card stays flat)
     if (g > 0)
       quad(layered ? _layered : _plain, at, _tex, _tex_w, _tex_h, g * std::clamp(s.bright, 0.f, 1.f), card ? 0 : 1, true);
+    if (o.stereo && !part && o.pattern == Pattern::Grid && vis.w > 0 && vis.h > 0) draw_pattern(vis, 1, vw, vh);
+    if (o.stereo && !part && o.pattern == Pattern::Eyes) draw_pattern(win, 2 + i, vw, vh);
   }
   glDisable(GL_SCISSOR_TEST);
   glDisable(GL_BLEND);

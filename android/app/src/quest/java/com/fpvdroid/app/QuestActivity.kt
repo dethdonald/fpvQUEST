@@ -93,7 +93,8 @@ class QuestActivity : MainActivity() {
         flightMenu = over              // on show once the scene has given its surface (onXrSurfaces)
     }
 
-    private fun placeScreen() = settings.let { QuestXr.setView(it.passthrough, it.pinned, it.hands, it.screenDeg, it.screenM, it.screenYaw, it.screenPitch) }
+    private fun placeScreen() = settings.let { QuestXr.setView(it.passthrough, it.pinned, it.hands, it.screenDeg, it.screenM, it.screenYaw, it.screenPitch,
+        it.curve, it.stretchW, it.stretchH, Headset.eyes(it)) }
 
     override fun onView() {
         super.onView()
@@ -101,6 +102,8 @@ class QuestActivity : MainActivity() {
     }
 
     override val update get() = updater?.row
+    override val canCurve get() = QuestXr.curveAvailable()
+    override fun onCenter() = QuestXr.center()
     override fun onUpdate() {
         updater?.press(this)
     }
@@ -132,6 +135,8 @@ class QuestActivity : MainActivity() {
     internal fun menuDown(of: MenuView) {
         if (menu !== of) return
         menu = flightMenu
+        settings.pattern = TestPattern.NONE   // for setting up only
+        onView()
         flightMenu.requestLayout()     // the info section goes by the view settings, which may have changed
         menuClosed()
     }
@@ -200,7 +205,8 @@ class QuestActivity : MainActivity() {
             settings.screenM = m
             settings.screenYaw = yaw
             settings.screenPitch = pitch
-            super.onView()   // the 3D goes by the size and distance; the scene has them already
+            onView()   // the 3D and the eyes' places go by the size and distance
+            menu.syncHeadset()
         }
     }
 

@@ -25,6 +25,26 @@ struct Rect {
   bool operator==(const Rect &) const = default;
 };
 
+// How the picture looks on a headset, for eyes that watch it for long. The app's own settings (Settings.kt) have the
+// same neutral values: with them the picture is drawn as it came, to the bit.
+struct Look {
+  float brightness = 1;    // the light of all of it, the OSD too: 1 as it is, less is darker
+  float contrast = 1;      // about mid grey
+  float black = 0;         // added to it: + lifts black, - crushes it
+  float gamma = 1;         // more: the middle greys brighter
+  float saturation = 1;    // 0: grey
+  float mask = 0;          // cut off each edge, as a fraction of what is shown
+  float vignette = 0;      // the corners darkened, 0..1
+  bool operator==(const Look &) const = default;
+};
+
+// A test pattern in both eyes (stereo only), to set the screen up by.
+enum class Pattern {
+  None = 0,
+  Grid = 1,  // the same in both, over the picture, dimmed: its edges, middle, and lines across it
+  Eyes = 2,  // on black, a cross in halves, up and left to the left eye, down and right to the right: whole when lined up
+};
+
 // The view settings: how the picture is laid out on the screen.
 struct ViewOpts {
   float aspect = 4.f / 3;  // the shape the picture is shown at: 4:3, or 16:9 for a widescreen camera
@@ -39,6 +59,8 @@ struct ViewOpts {
   // stereo only (the headset, native/quest):
   float depth = 0;         // the simple 3D: how far each eye's picture is moved outward at its top, as a fraction of
                            // the picture's width (depth_at says how much of it a row gets). 0: flat
+  Look look;
+  Pattern pattern = Pattern::None;
   bool see_through = false;  // what no picture covers is left clear (alpha 0), not black: the room shows there
   bool operator==(const ViewOpts &) const = default;
 };
@@ -108,11 +130,14 @@ private:
   struct Program {
     unsigned id = 0;
     int rect = -1, size = -1, gain = -1, alpha = -1, bicubic = -1, clip = -1, radius = -1, depth = -1;
+    int look = -1, tone = -1, edge = -1, shown = -1;
   };
   // Where a picture goes: its rectangle in clip space, its window in framebuffer pixels, the window's corners
   struct Place {
     float rect[4], clip[4], radius;
     float depth = 0;  // ViewOpts::depth, signed by the eye: + the left's
+    float shown[4] = {0, 0, 1, 1};  // the part of the picture inside its window: left, top, right, bottom
+    Look look = {};
   };
   static Program make_program(bool layered);
   void quad(const Program &p, const Place &at, unsigned tex, int tex_w, int tex_h, float gain, float alpha,
@@ -133,6 +158,9 @@ private:
   std::shared_ptr<const PictureLayer> _layer;
   LayerTexture _layer_tex;
   unsigned _copy_fbo = 0;
+  void draw_pattern(const Rect &on, int mode, float vw, float vh);
+  unsigned _pattern = 0;  // its program, made the first time it is asked for
+  int _pattern_rect = -1, _pattern_px = -1, _pattern_mode = -1;
   Program _plain, _layered;  // a picture or the card; a picture with _layer over it
   unsigned _vbo = 0, _vao = 0, _tex = 0, _card = 0;
   int _tex_w = 0, _tex_h = 0, _card_w = 0, _card_h = 0;

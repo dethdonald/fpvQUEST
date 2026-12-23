@@ -64,20 +64,29 @@ The Quest build shows the picture on a screen in front of you, with the same rad
 1. Turn on developer mode for the headset, and install `fpvquest.apk` (`adb install -r fpvquest.apk`, or
    SideQuest). It is under Unknown Sources as **fpvQUEST**.
 2. Plug the adapter into the headset's USB-C port and allow it when asked.
-3. For the menu, pinch with your left hand, palm toward you, or press the left controller's menu button. A on the right
-   controller starts and stops a recording.
+3. For the menu, pinch with your left hand, palm toward you, or press the left controller's menu button. On the right
+   controller, A starts and stops a recording and B centers the screen.
 
 **By hand:** raise a hand to about eye level, pinch and hold. The screen gets a white frame and goes with your hand; push
 it away or pull it nearer. Pinch with both hands and pull them apart to make it larger, together to make it smaller. Let go
 and it stays. Pinches lower down, as on a radio's sticks, are ignored; switch **Hand gestures** off to be sure.
 
-**Updates:** the app looks for a newer build here as it starts. **View > App update** downloads and installs it; the
+**Updates:** the app looks for a newer build here as it starts. **View > App > App update** downloads and installs it; the
 headset asks you to confirm, and the first time to allow installs from this app.
 
-On the **View** tab: **Passthrough** (the room around the picture; off, it is black, and more of the processor is left
-for decoding), **Pin in the room** (the screen stays put; off, it moves with your head), its size and distance, and
-**Simple 3D**: an effect that brings the ground nearer and moves the sky back. It guesses by height in the picture alone,
-so it looks right over open ground and wrong indoors or in a steep bank. It is off to begin with and adds no delay.
+The **View** tab has five sections, and every change shows on the picture at once:
+
+- **Screen:** presets (Traditional, Immersive, Compact, and your own as Custom), aspect, scaling, size, distance, place,
+  curve, width and height.
+- **Eyes:** two test patterns, and each eye's place and size. Set the headset's own lens wheel first: these move the
+  pictures, not the lenses.
+- **Comfort:** brightness, contrast, black level, gamma, color, an edge mask and darker corners.
+- **Control:** whether the screen moves with your head (for flying) or stays in the room, centering it, hands,
+  **Passthrough**, and **Simple 3D**, an effect that brings the ground nearer and moves the sky back. It guesses by height
+  in the picture alone, so it looks right over open ground and wrong indoors or in a steep bank. It adds no delay.
+- **App:** updates.
+
+What is planned: [docs/vr-plan.md](docs/vr-plan.md).
 
 ## Watching
 

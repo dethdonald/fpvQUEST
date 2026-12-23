@@ -36,4 +36,23 @@ inline Spot placed(const Anchor& a, float distance_m, float yaw = 0, float pitch
     return s;
 }
 
+// `s` moved in its own plane, `right` and `up`, and `back` out of it toward where it is seen from (m).
+inline Spot moved(Spot s, float right, float up, float back) {
+    // the axes the quaternion turns x, y and z to
+    const float x = s.qx, y = s.qy, z = s.qz, w = s.qw;
+    s.x += right * (1 - 2 * (y * y + z * z)) + up * 2 * (x * y - w * z) + back * 2 * (x * z + w * y);
+    s.y += right * 2 * (x * y + w * z) + up * (1 - 2 * (x * x + z * z)) + back * 2 * (y * z - w * x);
+    s.z += right * 2 * (x * z - w * y) + up * 2 * (y * z + w * x) + back * (1 - 2 * (x * x + y * y));
+    return s;
+}
+
+// A screen bent about an upright axis: `curve` 0 is flat, 1 bent round the viewer, every part of it as far as its
+// middle. As wide along the bend as the flat one. Under kFlat there is no telling it from flat, and it is.
+constexpr float kFlat = 0.03f;
+struct Bend { float radius, angle; };
+inline Bend bend(float curve, float width, float distance_m) {
+    const float radius = distance_m / std::fmin(curve, 1.f);
+    return {radius, width / radius};
+}
+
 }  // namespace quest

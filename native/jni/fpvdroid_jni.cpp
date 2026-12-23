@@ -292,9 +292,10 @@ JNIEXPORT jstring JNICALL Java_com_fpvdroid_app_Native_latency(JNIEnv *env, jcla
   return env->NewStringUTF(s.c_str());
 }
 
-JNIEXPORT void JNICALL Java_com_fpvdroid_app_Native_setView(JNIEnv *, jclass, jfloat aspect, jint fit, jfloat scale,
+JNIEXPORT void JNICALL Java_com_fpvdroid_app_Native_setView(JNIEnv *env, jclass, jfloat aspect, jint fit, jfloat scale,
                                                           jboolean stereo, jfloat eye_shift, jfloat offset_x,
-                                                          jfloat offset_y, jboolean headset, jfloat depth) {
+                                                          jfloat offset_y, jboolean headset, jfloat depth,
+                                                          jfloatArray look) {
   if (!g_screen) return;
   ViewOpts v;
   v.aspect = aspect > 0 ? aspect : 4.f / 3;
@@ -303,6 +304,12 @@ JNIEXPORT void JNICALL Java_com_fpvdroid_app_Native_setView(JNIEnv *, jclass, jf
   v.stereo = stereo || headset;  // the headset's layer holds both eyes' pictures, side by side
   v.see_through = headset;
   v.depth = headset && depth > 0 ? std::min(depth, 0.05f) : 0.f;
+  // Native.kt: brightness, contrast, black, gamma, saturation, mask, vignette, pattern
+  if (float k[8]; headset && look && env->GetArrayLength(look) == 8) {
+    env->GetFloatArrayRegion(look, 0, 8, k);
+    v.look = {k[0], k[1], k[2], k[3], k[4], k[5], k[6]};
+    v.pattern = k[7] == 1 ? Pattern::Grid : k[7] == 2 ? Pattern::Eyes : Pattern::None;
+  }
   v.eye_shift = std::clamp(eye_shift, -0.25f, 0.25f);
   v.offset_x = std::clamp(offset_x, -0.5f, 0.5f);
   v.offset_y = std::clamp(offset_y, -0.5f, 0.5f);

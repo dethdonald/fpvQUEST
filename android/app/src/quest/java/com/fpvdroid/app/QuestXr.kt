@@ -9,9 +9,12 @@ object QuestXr {
     /** Ends the session and joins the thread. */
     @JvmStatic external fun stop()
     @JvmStatic external fun setView(passthrough: Boolean, pinned: Boolean, hands: Boolean, sizeDeg: Float, distanceM: Float,
-                                     yaw: Float, pitch: Float)
+                                     yaw: Float, pitch: Float, curve: Float, wide: Float, high: Float, eyes: FloatArray)
+    /** The screen straight ahead again: the scene says where it is then (QuestActivity.onXrGrab). */
+    @JvmStatic external fun center()
     /** The picture's rate (0: not known): the headset's refresh follows it. */
     @JvmStatic external fun followVideo(fps: Int)
     /** Known once the scene is made (onXrSurfaces). */
     @JvmStatic external fun passthroughAvailable(): Boolean
+    @JvmStatic external fun curveAvailable(): Boolean
 }

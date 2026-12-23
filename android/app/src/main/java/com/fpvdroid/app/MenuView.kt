@@ -133,6 +133,10 @@ class MenuView(ctx: Context, private val s: Settings, private val on: Listener) 
         val update: AppUpdate? get() = null
         /** ... its button was pressed. */
         fun onUpdate() {}
+        /** The headset can curve the screen. */
+        val canCurve: Boolean get() = true
+        /** The headset's screen straight ahead again. */
+        fun onCenter() {}
         fun onClose()
         /**
          * The preview is now at [left], [top], [right], [bottom] (pixels, in the menu's own coordinates: the screen's,
@@ -203,8 +207,8 @@ class MenuView(ctx: Context, private val s: Settings, private val on: Listener) 
 
     private lateinit var spectrumPage: SpectrumPage
     private lateinit var dvrPage: DvrPage
-    private var updateRow: SettingRow? = null   // headset only, and once the View tab is made
-    private val updateButton = PillButton(ctx, "").apply { setOnClickListener { on.onUpdate() } }
+    internal var headsetPage: HeadsetPage? = null
+        private set   // the View tab, on a headset
     private val recordButton = PillButton(ctx, "").apply { setOnClickListener { on.onRecord() } }   // headset only
 
     // view page
@@ -666,6 +670,10 @@ class MenuView(ctx: Context, private val s: Settings, private val on: Listener) 
     // ------------------------------------------------------------------------------------------ view
     private fun buildViewPage(): View {
         val p = page()
+        if (s.headset) {
+            headsetPage = HeadsetPage(p, s, on) { requestLayout() }   // (the preview takes the picture's shape)
+            return p
+        }
         p.addView(SettingRow(context, str(R.string.aspect_ratio), str(R.string.aspect_ratio_detail),
             Segmented(context, listOf("4:3", "16:9"), if (s.wide) 1 else 0) { i ->
                 s.wide = i == 1
@@ -689,14 +697,10 @@ class MenuView(ctx: Context, private val s: Settings, private val on: Listener) 
                 Slider(context, min, max, value, detent, fromDetent) { v, done ->
                     set(v)
                     row.detailView.text = words()
-                    if (!s.headset) peek(if (done) null else row)   // (a headset's picture is beside the menu, not under it)
+                    peek(if (done) null else row)
                     on.onView()
                 }.sized(dpi(216f)))
             return row
-        }
-        if (s.headset) {
-            buildHeadsetRows(p, ::sliderRow)
-            return p
         }
         sizeDivider = divider(context)
         p.addView(sizeDivider)
@@ -750,44 +754,6 @@ class MenuView(ctx: Context, private val s: Settings, private val on: Listener) 
             s.infoDetail = InfoDetail.entries[i]
         }.sized(dpi(240f)))
 
-    /** The View tab's rows on a headset, in place of the phone's screen size, brightness and Goggles ([Headset]). */
-    private fun buildHeadsetRows(p: LinearLayout, slider: (Int, () -> String, Float, Float, Float, Float, Boolean, (Float) -> Unit) -> SettingRow) {
-        fun toggle(title: Int, words: Int, value: Boolean, set: (Boolean) -> Unit) = SettingRow(context, str(title), str(words),
-            Toggle(context, value) { v ->
-                set(v)
-                on.onView()
-            })
-        fun add(row: View) {
-            p.addView(divider(context))
-            p.addView(row)
-        }
-        add(toggle(R.string.vr_passthrough, R.string.vr_passthrough_detail, s.passthrough) { s.passthrough = it })
-        add(toggle(R.string.vr_pinned, R.string.vr_pinned_detail, s.pinned) { s.pinned = it })
-        add(slider(R.string.vr_screen_size, { str(R.string.vr_degrees, s.screenDeg.roundToInt()) }, Headset.SIZE_MIN, Headset.SIZE_MAX,
-            s.screenDeg, Headset.SIZE, false) { s.screenDeg = it })
-        add(slider(R.string.vr_distance, { str(R.string.vr_metres, s.screenM) }, Headset.DISTANCE_MIN, Headset.DISTANCE_MAX,
-            s.screenM, Headset.DISTANCE, false) { s.screenM = it })
-        add(SettingRow(context, str(R.string.vr_center), str(R.string.vr_center_detail),
-            PillButton(context, str(R.string.vr_center_button)).apply {
-                setOnClickListener {
-                    s.screenYaw = 0f
-                    s.screenPitch = 0f
-                    on.onView()
-                }
-            }))
-        add(toggle(R.string.vr_hands, R.string.vr_hands_detail, s.hands) { s.hands = it })
-        val amount = listOf(divider(context), slider(R.string.vr_3d_amount, { str(R.string.percent, percent(s.depthAmount)) }, 0f, 1f,
-            s.depthAmount, 0.5f, false) { s.depthAmount = it })
-        add(toggle(R.string.vr_3d, R.string.vr_3d_detail, s.depth3d) {
-            s.depth3d = it
-            showRows(it, amount)
-        })
-        for (v in amount) p.addView(v)
-        showRows(s.depth3d, amount)
-        add(infoRow())
-        updateRow = SettingRow(context, str(R.string.update_title), str(R.string.update_checking), updateButton).also { add(it) }
-    }
-
     private fun percent(scale: Float) = (scale * 100).roundToInt()
 
     /** The text [id] as it stands; with [args], filled in (which reads its % signs: not for text without any to fill). */
@@ -833,6 +799,11 @@ class MenuView(ctx: Context, private val s: Settings, private val on: Listener) 
         p.addView(divider(context))
         p.addView(toggle(R.string.hdzero_hide, R.string.hdzero_hide_detail, s.hdzHide) { s.hdzHide = it })
         return p
+    }
+
+    /** The headset's screen was moved from outside the menu (the hands, a controller): its rows follow [Settings]. */
+    fun syncHeadset() {
+        headsetPage?.build()
     }
 
     /** Vsync was set from outside the menu (the debug extra): its switch follows [Settings]. */
@@ -1018,11 +989,7 @@ class MenuView(ctx: Context, private val s: Settings, private val on: Listener) 
             for (tile in tiles) tile.bars = tile.channel?.let { barsOn(it) } ?: 0
         }
         if (stats.text.toString() != st.stats) stats.text = st.stats
-        on.update?.let {
-            updateRow?.detailView?.text = it.words
-            updateButton.text = it.button
-            updateButton.isEnabled = it.pressable
-        }
+        headsetPage?.render()
         recordButton.isEnabled = st.record is RecordState.Ready || st.record is RecordState.Recording
         recordButton.text = str(if (st.record is RecordState.Recording) R.string.vr_record_stop else R.string.record)
         devOptions.render(st.dev)

@@ -21,7 +21,7 @@ namespace {
 JavaVM* g_vm = nullptr;
 jobject g_activity = nullptr;   // global ref, the XR thread's
 std::thread g_thread;
-std::atomic<bool> g_stop{false}, g_passthrough{false};
+std::atomic<bool> g_stop{false}, g_passthrough{false}, g_curve{false};
 std::mutex g_m;                            // g_screen and the view it is given
 quest::XrScreen* g_screen = nullptr;       // while the XR thread runs it
 quest::View g_view;
@@ -54,6 +54,7 @@ void run() {
                 screen.set_view(g_view);
                 screen.follow_video(g_fps);
                 g_passthrough = screen.passthrough_available();
+                g_curve = screen.curve_available();
                 g_screen = &screen;
             }
             quest_picture_layer(2 * quest::kEyeW, quest::kEyeH);   // before the app hands the Surface to the Screen
@@ -96,12 +97,21 @@ JNIEXPORT void JNICALL Java_com_fpvdroid_app_QuestXr_stop(JNIEnv*, jclass) {
     if (g_thread.joinable()) g_thread.join();
 }
 
-JNIEXPORT void JNICALL Java_com_fpvdroid_app_QuestXr_setView(JNIEnv*, jclass, jboolean passthrough,
+JNIEXPORT void JNICALL Java_com_fpvdroid_app_QuestXr_setView(JNIEnv* env, jclass, jboolean passthrough,
                                                              jboolean pinned, jboolean hands, jfloat deg, jfloat m,
-                                                             jfloat yaw, jfloat pitch) {
+                                                             jfloat yaw, jfloat pitch, jfloat curve, jfloat wide,
+                                                             jfloat high, jfloatArray eyes) {
+    float e[6] = {0, 0, 1, 0, 0, 1};   // QuestXr.kt: right, up (m) and size, the left eye's and the right's
+    if (eyes && env->GetArrayLength(eyes) == 6) env->GetFloatArrayRegion(eyes, 0, 6, e);
     std::lock_guard<std::mutex> l(g_m);
-    g_view = {bool(passthrough), bool(pinned), bool(hands), {deg, m, yaw, pitch}};
+    g_view = {bool(passthrough), bool(pinned), bool(hands), {deg, m, yaw, pitch}, curve, wide, high,
+              {{e[0], e[1], e[2]}, {e[3], e[4], e[5]}}};
     if (g_screen) g_screen->set_view(g_view);
+}
+
+JNIEXPORT void JNICALL Java_com_fpvdroid_app_QuestXr_center(JNIEnv*, jclass) {
+    std::lock_guard<std::mutex> l(g_m);
+    if (g_screen) g_screen->center();
 }
 
 JNIEXPORT void JNICALL Java_com_fpvdroid_app_QuestXr_followVideo(JNIEnv*, jclass, jint fps) {
@@ -111,5 +121,6 @@ JNIEXPORT void JNICALL Java_com_fpvdroid_app_QuestXr_followVideo(JNIEnv*, jclass
 }
 
 JNIEXPORT jboolean JNICALL Java_com_fpvdroid_app_QuestXr_passthroughAvailable(JNIEnv*, jclass) { return g_passthrough; }
+JNIEXPORT jboolean JNICALL Java_com_fpvdroid_app_QuestXr_curveAvailable(JNIEnv*, jclass) { return g_curve; }
 
 }  // extern "C"

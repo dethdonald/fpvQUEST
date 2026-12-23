@@ -26,6 +26,26 @@ class HeadsetTest {
         }
     }
 
+    @Test fun theEyesOwnPlacesNeverTurnThemOutwardEither() {
+        for (l in -3..3) for (r in -3..3) for (dm in 5..50) {
+            val e = Headset.eyes(l.toFloat(), 1f, 1f, r.toFloat(), -1f, 1.02f, dm / 10f)
+            assertTrue("$l $r ${dm / 10f}: ${e[3] - e[0]}", e[3] - e[0] <= Headset.APART_MAX_M + 1e-5f)
+            // ... and what the 3D adds stays within it
+            val more = 2 * Headset.eyeShift(shapes[0], 1f, 55f, dm / 10f, apart = e[3] - e[0]) * Headset.screenWidthM(55f, dm / 10f) * 0.75f
+            assertTrue(maxOf(0f, e[3] - e[0]) + more <= Headset.APART_MAX_M + 1e-4f)
+        }
+        val e = Headset.eyes(0f, 0f, 1f, 0f, 0f, 1f, 1.2f)
+        assertTrue(e.toList() == listOf(0f, 0f, 1f, 0f, 0f, 1f))   // left alone: untouched
+        // together (crossing) is not held back
+        assertEquals(0.0419f, Headset.eyes(1f, 0f, 1f, -1f, 0f, 1f, 1.2f).let { it[0] - it[3] }, 1e-3f)
+    }
+
+    @Test fun aSetupIsKept() {
+        val s = ScreenSetup(61.5f, 1.3f, 0.35f, 0.9f, 1.1f, -0.02f, 0.1f, 0.05f, 0.4f, true)
+        assertTrue(ScreenSetup.from(s.kept()) == s)
+        assertTrue(ScreenSetup.from("") == null && ScreenSetup.from("1 2 x") == null)
+    }
+
     @Test fun aNearScreenGetsTheWholeAngle() {
         val a = apart(shapes[0], 1f, Headset.SIZE, 1f)
         assertEquals(1.3f * PI.toFloat() / 180, a, 1e-4f)   // the angle it is seen under, 1 m away

@@ -128,9 +128,7 @@
 
     <!-- on a headset (the Quest build), in place of Size, Screen brightness and Goggles -->
     <string name="vr_passthrough">Passthrough</string>
-    <string name="vr_passthrough_detail">See the room around the picture. Turn off if the picture stutters</string>
-    <string name="vr_pinned">Pin in the room</string>
-    <string name="vr_pinned_detail">The screen stays where you are looking now. Off, it moves with your head</string>
+    <string name="vr_passthrough_detail">See the room around the picture. Off, it is black and more power is left for the video</string>
     <string name="vr_screen_size">Screen size</string>
     <string name="vr_degrees">%1$d° of your view</string>
     <string name="vr_distance">Distance</string>
@@ -142,10 +140,65 @@
     <string name="vr_record_stop">Stop</string>
     <string name="vr_close_menu">Close menu</string>
     <string name="vr_center">Center the screen</string>
-    <string name="vr_center_detail">Straight ahead again</string>
+    <string name="vr_center_detail">Straight ahead of you again. B on the right controller does it too</string>
     <string name="vr_center_button">Center</string>
     <string name="vr_hands">Hand gestures</string>
     <string name="vr_hands_detail">Raise a hand, then pinch and hold to move the screen. Pinch with both hands and pull apart to resize it. Turn off to fly</string>
+    <!-- the View tab on a headset: its sections -->
+    <string name="hs_screen">Screen</string>
+    <string name="hs_align">Eyes</string>
+    <string name="hs_comfort">Comfort</string>
+    <string name="hs_control">Control</string>
+    <string name="hs_app">App</string>
+    <string name="hs_preset">Preset</string>
+    <string name="hs_preset_detail">Bigger is not always more comfortable. Your own changes are kept under Custom</string>
+    <string name="hs_traditional">Traditional</string>
+    <string name="hs_immersive">Immersive</string>
+    <string name="hs_compact">Compact</string>
+    <string name="hs_custom">Custom</string>
+    <string name="hs_scaling_detail">Fit shows the whole picture, Stretch fills the screen, Crop cuts the edges</string>
+    <string name="hs_degrees">%1$+.1f°</string>
+    <string name="hs_percent_fine">%1$.1f%%</string>
+    <string name="hs_signed">%1$+.0f</string>
+    <string name="hs_number">%1$.2f</string>
+    <string name="hs_curve">Curve</string>
+    <string name="hs_flat">Flat</string>
+    <string name="hs_width">Width</string>
+    <string name="hs_height">Height</string>
+    <string name="hs_pattern">Test pattern</string>
+    <string name="hs_pattern_detail">Grid: for size, place and edges. Eyes: each eye sees half a cross. Adjust until the halves meet</string>
+    <string name="hs_pattern_none">Off</string>
+    <string name="hs_pattern_grid">Grid</string>
+    <string name="hs_pattern_eyes">Eyes</string>
+    <string name="hs_ipd">Set the lenses first</string>
+    <string name="hs_ipd_detail">Turn the headset\'s own lens spacing wheel until the grid is sharpest. The sliders below move the pictures, not the lenses, and most people can leave them at 0</string>
+    <string name="hs_left_x">Left eye: sideways</string>
+    <string name="hs_right_x">Right eye: sideways</string>
+    <string name="hs_left_y">Left eye: height</string>
+    <string name="hs_right_y">Right eye: height</string>
+    <string name="hs_left_size">Left eye: size</string>
+    <string name="hs_right_size">Right eye: size</string>
+    <string name="hs_align_reset">Reset the eyes</string>
+    <string name="hs_align_reset_detail">Both pictures back in the middle, at the same size</string>
+    <string name="hs_reset">Reset</string>
+    <string name="hs_brightness">Brightness</string>
+    <string name="hs_contrast">Contrast</string>
+    <string name="hs_black">Black level</string>
+    <string name="hs_gamma">Gamma</string>
+    <string name="hs_color">Color</string>
+    <string name="hs_mask">Edge mask</string>
+    <string name="hs_vignette">Darken the corners</string>
+    <string name="hs_easy">Long session</string>
+    <string name="hs_easy_detail">Dimmer and a little softer, with darker corners</string>
+    <string name="hs_use">Use</string>
+    <string name="hs_look_reset">Reset the picture</string>
+    <string name="hs_look_reset_detail">Just as the camera sends it</string>
+    <string name="hs_moves">The screen moves</string>
+    <string name="hs_moves_detail">With your head is for flying. In the room is for setting up and watching</string>
+    <string name="hs_moves_head">With head</string>
+    <string name="hs_moves_room">In the room</string>
+    <string name="hs_buttons">Controllers</string>
+    <string name="hs_buttons_detail">Left menu button: this menu. Right A: record. Right B: center the screen</string>
     <!-- over the picture while the hands hold it: %1$d how wide it is in the view (degrees), %2$.1f how far it is (m) -->
     <string name="vr_held">%1$d° · %2$.1f m</string>
     <!-- the Quest build's own updates, from its GitHub releases; %1$d is a build number -->
