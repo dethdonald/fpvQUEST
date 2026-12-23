@@ -138,6 +138,25 @@ int main() {
   const auto at = [&](const std::vector<uint8_t> &px, int x, int y) { return int(px[(size_t(y) * kW + x) * 4]); };
   const int mid = kEye / 2, left = (kEye - int(pic_w)) / 2;   // the bright bar; the picture's left edge
   check(with([](auto &) {}) == plain, "a neutral look changes nothing");
+  // one half for both eyes: the left one to the bit, and what the right one would have been; with a look and
+  // the grid too
+  for (int k = 0; k < 3; k++) {
+    const auto set = [k](auto &v) {
+      if (k) v.look.brightness = 0.7f, v.look.vignette = 0.5f, v.look.mask = 0.03f;
+      if (k == 2) v.pattern = kp::Pattern::Grid;
+    };
+    const auto two = with(set), one = with([&](auto &v) { set(v), v.one_eye = true; });
+    bool left_same = true, right_same = true, right_empty = true;
+    for (int y = 0; y < kH; y++) {
+      const uint8_t *a = &two[size_t(y) * kW * 4], *b = &one[size_t(y) * kW * 4];
+      left_same &= !std::memcmp(a, b, size_t(kEye) * 4);
+      // (a look's sums fall a rounding apart in places: the halves' coordinates are not the same floats)
+      for (int x = 0; x < kEye * 4; x++) right_same &= std::abs(int(a[size_t(kEye) * 4 + x]) - int(b[x])) <= (k ? 1 : 0);
+      for (int x = kEye; x < kW; x++) right_empty &= b[x * 4 + 3] == 0;
+    }
+    check(left_same && right_same, "one half is what each eye was given");
+    check(right_empty, "the other half is left out");
+  }
   const auto half = with([](auto &v) { v.look.brightness = 0.5f; });
   check(std::abs(at(half, mid, 500) * 2 - at(plain, mid, 500)) <= 2, "half the brightness is half the light");
   const auto lift = with([](auto &v) { v.look.black = 0.1f; });

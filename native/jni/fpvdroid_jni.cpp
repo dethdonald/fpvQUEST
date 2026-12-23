@@ -136,10 +136,15 @@ void forward_stderr() {
 }  // namespace
 
 #ifdef FPVDROID_QUEST
+// What the screen and the scene agree on: whether one half of the layer is for both eyes.
+EyeShare &quest_eye_share() {
+  static EyeShare share;
+  return share;
+}
 // native/quest/quest_jni.cpp's way to the screen: its picture layer's size, before the Surface comes (setSurface),
 // and the headset's refresh rate.
 void quest_picture_layer(int w, int h) {
-  if (g_screen) g_screen->set_layer_size(w, h);
+  if (g_screen) g_screen->set_layer_size(w, h, &quest_eye_share());
 }
 void quest_display_hz(float hz) {
   if (g_screen) g_screen->set_display_hz(hz);

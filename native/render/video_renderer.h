@@ -61,6 +61,7 @@ struct ViewOpts {
                            // the picture's width (depth_at says how much of it a row gets). 0: flat
   Look look;
   Pattern pattern = Pattern::None;
+  bool one_eye = false;    // the left half alone is drawn: the scene shows it to both eyes (eye_share.h)
   bool see_through = false;  // what no picture covers is left clear (alpha 0), not black: the room shows there
   bool operator==(const ViewOpts &) const = default;
 };

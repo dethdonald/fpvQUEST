@@ -9,6 +9,7 @@
 #include <mutex>
 #include <thread>
 
+#include "eye_share.h"
 #include "quest/xr_screen.hpp"
 
 #define LOG(...) __android_log_print(ANDROID_LOG_INFO, "fpvdroid", __VA_ARGS__)
@@ -16,6 +17,7 @@
 // jni/fpvdroid_jni.cpp: the picture layer's size and the headset's refresh rate, for the app's Screen
 void quest_picture_layer(int w, int h);
 void quest_display_hz(float hz);
+kp::EyeShare& quest_eye_share();
 
 namespace {
 JavaVM* g_vm = nullptr;
@@ -57,6 +59,7 @@ void run() {
                 g_curve = screen.curve_available();
                 g_screen = &screen;
             }
+            screen.share_eyes(&quest_eye_share());
             quest_picture_layer(2 * quest::kEyeW, quest::kEyeH);   // before the app hands the Surface to the Screen
             call(env, "onXrSurfaces", "(Landroid/view/Surface;Landroid/view/Surface;)V", screen.picture_surface(),
                  screen.overlay_surface());

@@ -26,6 +26,19 @@ next refresh, half a refresh on average (4 ms at 120 Hz).
 | 12 Menu | large rows, one tab | the View tab in sections | |
 | 13 On a headset | | | all of it |
 
+## Optimization pass, 2026-12-23
+
+- **One picture for both eyes.** Without 3D or the Eyes pattern the two halves were the same picture, drawn twice at
+  every pass (up to once a refresh with Vsync off). The left half alone is drawn now and shown to both eyes, one layer
+  in place of two (`render/eye_share.h`). On a PC's software renderer a pass takes 68 ms in place of 140. Simple 3D still
+  draws both.
+- With passthrough off the picture's layer is opaque: the compositor has nothing to blend under it.
+- With hand gestures off the right hand is not read; the head's place is read only while a hand is in view.
+- Looked at and left: the APK is a release build with the DSP at `-O3`; the info over the picture is redrawn only as its
+  figures change; no copy of a frame can be saved without holding the decoder up.
+- Needs a headset to measure: when in a refresh the compositor takes the newest buffer. Presents timed to that could
+  take up to a refresh off the delay of a strip; guessed wrong they would add one.
+
 ## Order
 
 1. **Screen, eyes, comfort, center** (this stage).

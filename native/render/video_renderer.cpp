@@ -393,7 +393,7 @@ void VideoRenderer::paint(unsigned target, int view_w, int view_h, const ViewOpt
   const float ww = vw / windows;
   // stereo: the two windows, and the pictures in them, moved together by the offset
   const float ox = o.stereo ? o.offset_x * vw : 0, oy = o.stereo ? -o.offset_y * vh : 0;
-  for (int i = 0; i < windows; i++) {
+  for (int i = 0; i < (o.stereo && o.one_eye ? 1 : windows); i++) {
     const Rect home{ww * i + ox, oy, ww, vh};
     Rect r = layout(home, o.aspect, o.fit, std::max(o.scale, 0.01f));
     if (o.stereo) r.x += (i == 0 ? 1 : -1) * o.eye_shift * vw;

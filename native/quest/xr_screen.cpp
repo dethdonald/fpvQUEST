@@ -12,12 +12,14 @@
 
 #include <algorithm>
 #include <atomic>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <mutex>
 #include <vector>
 
+#include "eye_share.h"
 #include "log.h"
 #include "quest/menu_gesture.hpp"
 #include "quest/refresh_rate.hpp"
@@ -36,6 +38,8 @@ bool ok(XrResult r, const char* what) {
     return false;
 }
 namespace pt = quest::pointer;
+// (the renderer's clock: render/screen.h's now_s)
+double steady_s() { return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
 pt::V3 v3(const XrVector3f& v) { return {v.x, v.y, v.z}; }
 pt::Q q4(const XrQuaternionf& q) { return {q.x, q.y, q.z, q.w}; }
 }  // namespace
@@ -67,6 +71,7 @@ struct XrScreen::Impl {
     std::atomic<bool> menu_request{false}, record_request{false};
     std::atomic<bool> recentre{false};             // the right controller's B: the screen straight ahead again
     bool curve_available = false;
+    kp::EyeShare* share = nullptr;
     std::atomic<int> video_fps{0};
     std::atomic<float> hz{0};
     // Where the pinned screen was put (LOCAL space): the head then. Put anew when pinning is switched on, and when
@@ -367,6 +372,7 @@ bool XrScreen::take_grab(ScreenGrab::Mode& mode, Placement& at) {
 bool XrScreen::take_record() { return d_->record_request.exchange(false); }
 bool XrScreen::take_menu() { return d_->menu_request.exchange(false); }
 
+void XrScreen::share_eyes(kp::EyeShare* share) { d_->share = share; }
 void XrScreen::center() { d_->recentre = true; }
 bool XrScreen::curve_available() const { return d_->curve_available; }
 bool XrScreen::passthrough_available() const { return d_->passthrough_available; }
@@ -419,7 +425,8 @@ void XrScreen::Impl::hand_frame(XrTime t, View& v) {
         XrHandJointsLocateInfoEXT li{XR_TYPE_HAND_JOINTS_LOCATE_INFO_EXT};
         li.baseSpace = view;
         li.time = t;
-        if (!hand[i] || !locate_hand || state != XR_SESSION_STATE_FOCUSED || XR_FAILED(locate_hand(hand[i], &li, &jl)) ||
+        // (the right hand only takes hold of the screen; the left opens the menu too)
+        if ((i == 1 && !v.hands) || !hand[i] || !locate_hand || state != XR_SESSION_STATE_FOCUSED || XR_FAILED(locate_hand(hand[i], &li, &jl)) ||
             !jl.isActive)
             continue;
         auto valid = [&](int j) {
@@ -439,7 +446,7 @@ void XrScreen::Impl::hand_frame(XrTime t, View& v) {
 
     // Which way is up, for the hands' height: not known, no hold.
     XrSpaceLocation head{XR_TYPE_SPACE_LOCATION};
-    const bool level = local && XR_SUCCEEDED(xrLocateSpace(view, local, t, &head)) &&
+    const bool level = local && (in[0].valid || in[1].valid) && XR_SUCCEEDED(xrLocateSpace(view, local, t, &head)) &&
                        (head.locationFlags & XR_SPACE_LOCATION_ORIENTATION_VALID_BIT);
     ScreenGrab::Hand hands[2];
     for (int i = 0; i < 2; ++i) {
@@ -573,10 +580,10 @@ bool XrScreen::frame() {
     XrCompositionLayerQuad flat[4];
     XrCompositionLayerCylinderKHR curved[4];
     const bool curve = d.curve_available && v.curve >= kFlat;
-    const auto screen = [&](int i, int eye, XrEyeVisibility seen, XrSwapchain chain, int from) {
+    const auto screen = [&](int i, int eye, XrEyeVisibility seen, XrSwapchain chain, int from, bool clear) {
         const View::Eye& e = v.eye[eye];
         // Clear beside the picture, and premultiplied, as Android's own composition is: no UNPREMULTIPLIED bit.
-        constexpr XrCompositionLayerFlags kFlags = XR_COMPOSITION_LAYER_BLEND_TEXTURE_SOURCE_ALPHA_BIT;
+        const XrCompositionLayerFlags kFlags = clear ? XR_COMPOSITION_LAYER_BLEND_TEXTURE_SOURCE_ALPHA_BIT : 0;
         const XrSwapchainSubImage image{chain, {{from, 0}, {kEyeW, kEyeH}}, 0};
         const auto pose_of = [](const Spot& p) { return XrPosef{{p.qx, p.qy, p.qz, p.qw}, {p.x, p.y, p.z}}; };
         if (curve) {
@@ -625,12 +632,16 @@ bool XrScreen::frame() {
     uint32_t count = 0;
     if (fs.shouldRender) {
         if (d.passthrough_running) layers[count++] = (XrCompositionLayerBaseHeader*)&room;
-        layers[count++] = screen(0, 0, XR_EYE_VISIBILITY_LEFT, d.picture, 0);
-        layers[count++] = screen(1, 1, XR_EYE_VISIBILITY_RIGHT, d.picture, kEyeW);
         const View::Eye &l = v.eye[0], &r = v.eye[1];
         const bool alike = l.right == r.right && l.up == r.up && l.scale == r.scale;
-        layers[count++] = screen(2, 0, alike ? XR_EYE_VISIBILITY_BOTH : XR_EYE_VISIBILITY_LEFT, d.overlay, 0);
-        if (!alike) layers[count++] = screen(3, 1, XR_EYE_VISIBILITY_RIGHT, d.overlay, 0);
+        const bool shared = d.share && d.share->share(steady_s());
+        // The picture. With no room behind it, what it leaves clear is black either way: not blended, the compositor
+        // has nothing to read under it.
+        const bool clear = d.passthrough_running;
+        layers[count++] = screen(0, 0, shared && alike ? XR_EYE_VISIBILITY_BOTH : XR_EYE_VISIBILITY_LEFT, d.picture, 0, clear);
+        if (!(shared && alike)) layers[count++] = screen(1, 1, XR_EYE_VISIBILITY_RIGHT, d.picture, shared ? 0 : kEyeW, clear);
+        layers[count++] = screen(2, 0, alike ? XR_EYE_VISIBILITY_BOTH : XR_EYE_VISIBILITY_LEFT, d.overlay, 0, true);
+        if (!alike) layers[count++] = screen(3, 1, XR_EYE_VISIBILITY_RIGHT, d.overlay, 0, true);
         ++d.rendered;
     }
     XrFrameEndInfo ei{XR_TYPE_FRAME_END_INFO};

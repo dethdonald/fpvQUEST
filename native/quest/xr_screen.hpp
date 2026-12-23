@@ -14,6 +14,8 @@
 
 #include "quest/screen_grab.hpp"
 
+namespace kp { class EyeShare; }
+
 namespace quest {
 
 struct View {
@@ -41,6 +43,8 @@ class XrScreen {
     // One frame: the runtime's events, then the layers. False once the session is over (the user
     // quit the app) or failed. Sleeps 10 ms while the session is not running (Home, headset off).
     bool frame();
+    // Whose word it is whether the picture's left half is for both eyes (render/eye_share.h). Before the first frame.
+    void share_eyes(kp::EyeShare* share);
     // From the next frame. Newly pinned: where the head looks then.
     void set_view(const View& v);
     // The screen straight ahead again, as the right controller's B does; from any thread.

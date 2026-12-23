@@ -28,6 +28,7 @@
 
 #include "display_timing.h"
 #include "dvr_share.h"
+#include "eye_share.h"
 #include "front_buffer.h"
 #include "latency.h"
 #include "shown_picture.h"
@@ -85,8 +86,10 @@ public:
   // own screen: they keep an alpha channel (ViewOpts::see_through), are never drawn into while they are shown (the
   // headset's compositor takes a whole buffer at each of its refreshes), and strips go up at most once a refresh
   // (set_display_hz), as nothing says when that compositor takes its next.
-  void set_layer_size(int w, int h) {
+  // `share`: with the scene that shows it, one half for both eyes where they see the same.
+  void set_layer_size(int w, int h, EyeShare *share = nullptr) {
     std::lock_guard<std::mutex> l(_m);
+    _share = share;
     _layer_w = w;
     _layer_h = h;
   }
@@ -547,6 +550,7 @@ private:
       Scene scene;
       float inset_to;
       std::shared_ptr<const PictureLayer> layer;
+      EyeShare *share;
       {
         std::unique_lock<std::mutex> l(_m);
         const auto ready = [&] { return _stop || _win_next_set || _have || _clear || _dirty || _rebuild; };
@@ -588,6 +592,7 @@ private:
         dirtied = _dirty;
         _dirty = false;
         view = _view;
+        share = _share;
         scene.preview = _preview;
         scene.label = _label;
         inset_to = _inset_to;
@@ -637,7 +642,10 @@ private:
       scene.inset = inset * inset * (3 - 2 * inset);  // smoothstep
       scene.gain = gain;
       scene.bright = bright;
+      if (share)
+        view.one_eye = share->one(view.stereo && view.depth <= 0 && view.eye_shift == 0 && view.pattern != Pattern::Eyes && inset <= 0);
       present(in, view, scene, sw, sh, cleared || dirtied);
+      if (share) share->drawn(view.one_eye, now_s());
     }
     dvr_screen_context(EGL_NO_CONTEXT);
     if (_gl_ready && _surf != EGL_NO_SURFACE) _gl.destroy();
@@ -685,6 +693,7 @@ private:
   ViewOpts _view;
   float _inset_to = 0;
   int _layer_w = 0, _layer_h = 0;    // set_layer_size (0: a window)
+  EyeShare *_share = nullptr;
   bool _inset_snap = false;
   Preview _preview;
   std::string _label;
