@@ -1,6 +1,8 @@
 # The Meta Quest 3 / 3S app: on every push to the quest branch (and by hand), an APK as the rolling pre-release
-# "quest-latest". Needs no secrets: it is signed with a debug key, kept in this repository's Actions cache so that a
-# newer build installs over the last one (if that key is ever lost: uninstall first).
+# "quest-latest", which the app updates itself from. Android installs a build over the last only if both are signed with
+# the same key. That key is the secret QUEST_KEYSTORE (a PKCS12 keystore in base64, alias fpvdroid, its password in
+# QUEST_KEYSTORE_PASSWORD) where there is one. Without it, a key made by the first build is kept in this repository's
+# Actions cache, which GitHub empties of what no build has used for 7 days: then the app has to be reinstalled.
 name: quest
 
 on:
@@ -35,10 +37,35 @@ jobs:
             ~/.gradle/wrapper
           key: gradle-${{ hashFiles('android/**/*.kts', 'android/gradle.properties') }}
           restore-keys: gradle-
-      - uses: actions/cache@v4
+      - name: The kept signing key
+        id: kept
+        uses: actions/cache/restore@v4
         with:
-          path: ~/.android/debug.keystore
-          key: quest-debug-key
+          path: quest-key.p12
+          key: quest-signing-key
+      - name: Signing key
+        id: key
+        env:
+          KEYSTORE: ${{ secrets.QUEST_KEYSTORE }}
+          PASSWORD: ${{ secrets.QUEST_KEYSTORE_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE" ]; then
+            printf '%s' "$KEYSTORE" | base64 -d > quest-key.p12
+          elif [ ! -f quest-key.p12 ]; then
+            keytool -genkeypair -keystore quest-key.p12 -storetype PKCS12 -storepass android -alias fpvdroid \
+              -keyalg RSA -keysize 3072 -validity 20000 -dname "CN=fpvQUEST"
+            echo "made=yes" >> "$GITHUB_OUTPUT"
+            echo "::warning::A new signing key was made: the app has to be uninstalled once before this build installs"
+          fi
+          if [ -z "$KEYSTORE" ]; then PASSWORD=android; fi
+          echo "FPVDROID_KEYSTORE=$PWD/quest-key.p12" >> "$GITHUB_ENV"
+          echo "FPVDROID_KEYSTORE_PASSWORD=$PASSWORD" >> "$GITHUB_ENV"
+      - name: Keep the signing key
+        if: steps.key.outputs.made == 'yes'
+        uses: actions/cache/save@v4
+        with:
+          path: quest-key.p12
+          key: quest-signing-key
       # the toolchain (Android SDK/NDK, JDK, Gradle, CMake, mipsel binutils) comes from shell.nix
       - name: Build
         env:
