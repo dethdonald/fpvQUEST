@@ -44,11 +44,19 @@ tested on a PC.
 - **Presents.** `Screen::set_layer_size` says the surface is a layer: never front-buffer drawing (the compositor may
   read the buffer at any time), and strips go up at most once a refresh.
 - **The menu** is a 2D window (`QuestMenuActivity`) with a `MenuView` of its own; `MainActivity.menu` is that one while the
-  window is up. It opens with the left hand's pinch, palm toward the eyes, or the left controller's menu button. A on the
+  window is up. It opens with the left palm's menu (`palm_menu.hpp`) or the left controller's menu button. A on the
   right controller records.
-- **By hand** (`screen_grab.hpp`): a pinch held 0.2 s by one hand moves the screen about the head, by both resizes it. It has
-  to close within 45 degrees of straight ahead, no more than 0.35 m under the eyes (a transmitter's sticks are pinched
-  too) and with the palm not turned to the eyes (the menu's gesture).
+- **By hand.** The left palm turned to the eyes and pinched is Meta's own advice for an app's menu
+  ([Hands UI](https://developers.meta.com/horizon/design/hands-ui-best-practices/)); the right one is Horizon's and not
+  taken. A short pinch opens the menu, a kept one a row (Center, Menu, Record), as Quest's quick actions do, and it is the
+  letting go that does it. Thumb swipes (`XR_META_hand_tracking_microgestures`) were left out: thumbs on a radio's sticks
+  make them all the time. A pinch held 0.2 s by one hand moves the screen about the head, by both resizes it
+  (`screen_grab.hpp`), if it closed within 50 degrees of straight ahead, no more than 0.35 m under the eyes and with the
+  palm not turned to them: a palm is the menu's or the screen's, with no angle between that is neither's.
+- **What is in the hands.** `XR_EXT_hand_tracking_data_source` asks for bare hands alone, so one with a Quest controller in
+  it is none. A drone's radio is not seen: `radio_hold.hpp` goes by how one is held, and each hand is free again once it
+  has left it.
+- **What the hands are shown** (`HandCues.kt`): each step as it is taken, with a click, and tips that go after three uses.
 - **Updates** (`Updater.kt`): CI puts `version.json` (build number, the APK's SHA-256) beside the APK in the rolling
   release. Android installs it over the last only if both have the same key.
 - **Pin in the room** puts the screen in LOCAL space, upright, where the head looked when it was switched on

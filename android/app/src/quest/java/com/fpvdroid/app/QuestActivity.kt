@@ -5,18 +5,13 @@ import android.content.Context
 import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
-import android.graphics.drawable.GradientDrawable
 import android.hardware.display.DisplayManager
 import android.hardware.display.VirtualDisplay
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
-import android.view.Gravity
 import android.view.Surface
-import android.view.View
 import android.widget.FrameLayout
-import android.widget.TextView
-import kotlin.math.roundToInt
 
 /**
  * fpvDROID on the Quest (after kepyur's QuestActivity): [MainActivity]'s radio, settings and words in an immersive scene
@@ -40,9 +35,8 @@ class QuestActivity : MainActivity() {
     private var presentation: Presentation? = null
     private var updater: Updater? = null
     private var fps = 0
-    // around and on the picture while the hands hold it
-    private lateinit var heldFrame: View
-    private lateinit var heldWords: TextView
+    private lateinit var cues: HandCues       // over the picture: what the hands are at
+    private var recording: RecordState = RecordState.Off
     private var inFront = false              // no window is opened while the scene is not in front
     private var greeted = false              // the menu has been opened by itself, once
 
@@ -104,12 +98,24 @@ class QuestActivity : MainActivity() {
     override val update get() = updater?.row
     override val canCurve get() = QuestXr.curveAvailable()
     override fun onCenter() = QuestXr.center()
+    override fun onHandTips() {
+        settings.learnedMenu = 0
+        settings.learnedRow = 0
+        settings.learnedMove = 0
+        settings.learnedSize = 0
+        settings.learnedButtons = 0
+        closeMenu()
+    }
     override fun onUpdate() {
         updater?.press(this)
     }
 
     override fun shown(st: MenuState) {
         updater?.recording = st.record is RecordState.Recording
+        if (st.record != recording) {
+            recording = st.record
+            if (::cues.isInitialized) cues.record = recording
+        }
         val f = st.videoStd?.fps ?: return   // no picture: the rate it had stays
         if (f != fps) {
             fps = f
@@ -139,6 +145,7 @@ class QuestActivity : MainActivity() {
         onView()
         flightMenu.requestLayout()     // the info section goes by the view settings, which may have changed
         menuClosed()
+        if (inFront && ::cues.isInitialized) cues.tips(QuestXr.controllersHeld())
     }
 
     /** The picture never goes into the menu's preview here. */
@@ -153,26 +160,11 @@ class QuestActivity : MainActivity() {
             val vd = getSystemService(DisplayManager::class.java)
                 .createVirtualDisplay("fpvdroid-overlay", OVERLAY_W, OVERLAY_H, OVERLAY_DPI, over, 0)
             display = vd
-            heldFrame = View(this).apply {
-                background = GradientDrawable().apply {
-                    cornerRadius = dp(12f)
-                    setStroke(dpi(4f), Color.WHITE)
-                }
-                visibility = View.GONE
-            }
-            heldWords = label(this, "", 24f, Skin.TEXT, medium = true).apply {
-                background = GradientDrawable().apply {
-                    cornerRadius = dp(24f)
-                    setColor(Color.argb(200, 0, 0, 0))
-                }
-                setPadding(dpi(20f), dpi(10f), dpi(20f), dpi(10f))
-                visibility = View.GONE
-            }
+            cues = HandCues(this, settings).apply { record = recording }
             val clear = FrameLayout(this).apply {
                 setBackgroundColor(Color.TRANSPARENT)
                 addView(flightMenu, FrameLayout.LayoutParams(-1, -1))
-                addView(heldFrame, FrameLayout.LayoutParams(-1, -1))
-                addView(heldWords, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
+                addView(cues, FrameLayout.LayoutParams(-1, -1))
             }
             presentation = Presentation(this, vd.display).apply {
                 window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
@@ -188,18 +180,15 @@ class QuestActivity : MainActivity() {
 
     @Suppress("unused")
     fun onXrMenu() {
-        main.post { openMenu() }
+        main.post { if (inFront) QuestMenuActivity.toggle(this) }
     }
 
     /** The hands hold the screen ([mode] 1: moving it, 2: resizing it), or have let it go here (0). */
     @Suppress("unused")
     fun onXrGrab(mode: Int, deg: Float, m: Float, yaw: Float, pitch: Float) {
         main.post {
-            if (isDestroyed || !::heldWords.isInitialized) return@post
-            val shown = if (mode == 0) View.GONE else View.VISIBLE
-            heldFrame.visibility = shown
-            heldWords.visibility = shown
-            heldWords.text = getString(R.string.vr_held, deg.roundToInt(), m)
+            if (isDestroyed || !::cues.isInitialized) return@post
+            cues.held(mode, deg, m)
             if (mode != 0) return@post
             settings.screenDeg = deg
             settings.screenM = m
@@ -207,6 +196,16 @@ class QuestActivity : MainActivity() {
             settings.screenPitch = pitch
             onView()   // the 3D and the eyes' places go by the size and distance
             menu.syncHeadset()
+        }
+    }
+
+    /** The left palm's menu, a hand about to take hold of the screen, and what was just chosen (xr_screen.hpp, HandCue). */
+    @Suppress("unused")
+    fun onXrHands(palm: Int, choice: Int, near: Int, done: Int) {
+        main.post {
+            if (isDestroyed || !::cues.isInitialized) return@post
+            if (done != PalmChoice.NOTHING.ordinal) cues.chosen(PalmChoice.entries[done])
+            cues.hands(Palm.entries[palm], PalmChoice.entries[choice], near)
         }
     }
 

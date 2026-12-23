@@ -29,6 +29,10 @@ struct View {
     struct Eye { float right = 0, up = 0, scale = 1; } eye[2];
 };
 
+// What the hands are at, to be shown: PalmMenu's stage and choice, ScreenGrab's cue, and the choice made just now
+// (Choice::Nothing: none).
+struct HandCue { int palm = 0, choice = 1, near = 0, done = 3; };
+
 constexpr int kEyeW = 1920, kEyeH = 1080;   // an eye's screen, and the overlay
 
 class XrScreen {
@@ -53,12 +57,16 @@ class XrScreen {
     void follow_video(int fps);
     // The headset's refresh rate now (0 before the first frame).
     float refresh_hz() const;
-    // The left hand pinched with its palm toward the eyes, or the left controller's menu button:
+    // The left palm's menu (palm_menu.hpp), or the left controller's menu button:
     // true once per gesture or press.
     bool take_menu();
     // The hands have hold of the screen, or have just let go of it (mode None: `at` is where it stays, for the
     // settings), or it was brought back before a new pin: true about ten times a second at most, and at each end.
     bool take_grab(ScreenGrab::Mode& mode, Placement& at);
+    // What the hands are at has changed.
+    bool take_cue(HandCue& cue);
+    // Quest controllers are in hand, and no bare hand has been seen for a while; from any thread.
+    bool controllers_held() const;
     // The right controller's A button: true once per press.
     bool take_record();
     // Whether the screen can be curved (XR_KHR_composition_layer_cylinder); fixed once init has returned.

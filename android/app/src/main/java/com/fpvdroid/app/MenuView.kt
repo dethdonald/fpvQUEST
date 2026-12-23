@@ -137,6 +137,8 @@ class MenuView(ctx: Context, private val s: Settings, private val on: Listener) 
         val canCurve: Boolean get() = true
         /** The headset's screen straight ahead again. */
         fun onCenter() {}
+        /** The tips on the hands' gestures again, over the picture: the menu closes. */
+        fun onHandTips() {}
         fun onClose()
         /**
          * The preview is now at [left], [top], [right], [bottom] (pixels, in the menu's own coordinates: the screen's,

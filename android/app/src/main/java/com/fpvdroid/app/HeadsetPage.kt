@@ -237,6 +237,7 @@ class HeadsetPage(internal val page: LinearLayout, private val s: Settings, priv
         }
         button(R.string.vr_center, R.string.vr_center_detail, R.string.vr_center_button) { on.onCenter() }
         toggle(R.string.vr_hands, R.string.vr_hands_detail, s.hands) { s.hands = it }
+        button(R.string.hand_guide, R.string.hand_guide_detail, R.string.hand_guide_button) { on.onHandTips() }
         toggle(R.string.vr_passthrough, R.string.vr_passthrough_detail, s.passthrough) { s.passthrough = it }
         toggle(R.string.vr_3d, R.string.vr_3d_detail, s.depth3d) {
             s.depth3d = it

@@ -136,14 +136,14 @@
     <string name="vr_3d">Simple 3D</string>
     <string name="vr_3d_detail">An effect, not measured: the ground comes nearer, the sky moves back</string>
     <string name="vr_3d_amount">3D strength</string>
-    <string name="vr_record_detail">Or press A on the right controller</string>
+    <string name="vr_record_detail">Or pinch your left palm and slide right. A on the right controller</string>
     <string name="vr_record_stop">Stop</string>
     <string name="vr_close_menu">Close menu</string>
     <string name="vr_center">Center the screen</string>
-    <string name="vr_center_detail">Straight ahead of you again. B on the right controller does it too</string>
+    <string name="vr_center_detail">Straight ahead of you again. Also in the palm menu, or B on the right controller</string>
     <string name="vr_center_button">Center</string>
     <string name="vr_hands">Hand gestures</string>
-    <string name="vr_hands_detail">Raise a hand, then pinch and hold to move the screen. Pinch with both hands and pull apart to resize it. Turn off to fly</string>
+    <string name="vr_hands_detail">Pinch and hold to move the screen, with both hands to resize it. Ignored in a hand on your radio or a controller. The palm menu stays on</string>
     <!-- the View tab on a headset: its sections -->
     <string name="hs_screen">Screen</string>
     <string name="hs_align">Eyes</string>
@@ -200,6 +200,25 @@
     <string name="hs_moves_room">In the room</string>
     <string name="hs_buttons">Controllers</string>
     <string name="hs_buttons_detail">Left menu button: this menu. Right A: record. Right B: center the screen</string>
+    <!-- over the headset's picture: what the hands are at (HandCues) -->
+    <string name="hand_menu">Menu</string>
+    <string name="hand_palm">Pinch for the menu</string>
+    <string name="hand_palm_more">Pinch for the menu, keep pinching for more</string>
+    <string name="hand_let_go">Slide to choose, then let go</string>
+    <string name="hand_cancel">Let go to cancel</string>
+    <string name="hand_raised">Pinch and hold to move the screen</string>
+    <string name="hand_raised_both">Pinch and hold with both hands to resize the screen</string>
+    <string name="hand_keep">Keep pinching...</string>
+    <string name="hand_centered">Centered</string>
+    <string name="hand_recording">Recording</string>
+    <string name="hand_saving">Saving the clip</string>
+    <string name="hand_no_video">No video to record</string>
+    <string name="hand_tips">Menu: turn your left palm to your face and pinch\nMove the screen: pinch and hold\nResize it: pinch and hold with both hands</string>
+    <string name="hand_tips_menu">Menu: turn your left palm to your face and pinch</string>
+    <string name="hand_tips_buttons">Menu: left menu button\nRecord: A\nCenter the screen: B</string>
+    <string name="hand_guide">Palm menu</string>
+    <string name="hand_guide_detail">Turn your left palm to your face and pinch for this menu. Keep pinching and slide left to center the screen, right to record</string>
+    <string name="hand_guide_button">Show tips</string>
     <!-- over the picture while the hands hold it: %1$d how wide it is in the view (degrees), %2$.1f how far it is (m) -->
     <string name="vr_held">%1$d° · %2$.1f m</string>
     <!-- the Quest build's own updates, from its GitHub releases; %1$d is a build number -->

@@ -121,6 +121,52 @@ class HeadsetPageTest {
         }
     }
 
+    /** What the hands are shown, over a plain picture; and that the tips go once the gestures are known. */
+    @Test @Config(sdk = [35], qualifiers = "w960dp-h540dp-land-320dpi")
+    fun cues() {
+        var clicks = 0
+        val c = HandCues(activity, s) { clicks++ }
+        val field = { on: Canvas -> on.drawColor(0xff5f86a0.toInt()) }
+        fun words() = all(c).filterIsInstance<android.widget.TextView>().last().let { if (it.visibility == View.VISIBLE) it.text.toString() else null }
+        fun picture(name: String) = shoot("headset-hand-$name", c, 1920, 1080, field)
+        c.record = RecordState.Ready(VideoStd.NTSC)
+        c.tips(controllers = false)
+        assertEquals(text(R.string.hand_tips), words())
+        picture("tips")
+        c.hands(Palm.READY, PalmChoice.MENU, 0)
+        assertEquals(text(R.string.hand_palm_more), words())
+        picture("palm")
+        c.hands(Palm.PRESSED, PalmChoice.MENU, 0)
+        c.hands(Palm.OPEN, PalmChoice.MENU, 0)
+        c.hands(Palm.OPEN, PalmChoice.RECORD, 0)
+        assertEquals(2, clicks)   // the pinch, and the slide
+        picture("row")
+        c.chosen(PalmChoice.RECORD)
+        c.hands(Palm.AWAY, PalmChoice.MENU, 0)
+        assertEquals(text(R.string.hand_recording), words())
+        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(2))
+        assertEquals(null, words())
+        c.hands(Palm.AWAY, PalmChoice.MENU, 1)
+        assertEquals(text(R.string.hand_raised), words())
+        c.hands(Palm.AWAY, PalmChoice.MENU, 2)
+        c.held(1, 62f, 1.4f)
+        c.hands(Palm.AWAY, PalmChoice.MENU, 0)
+        picture("held")
+        repeat(HandCues.LEARNED) {
+            c.held(0, 62f, 1.4f)
+            c.held(1, 62f, 1.4f)
+            c.held(2, 62f, 1.4f)
+            c.chosen(PalmChoice.MENU)
+        }
+        c.held(0, 62f, 1.4f)
+        c.hands(Palm.AWAY, PalmChoice.MENU, 1)
+        assertEquals(null, words())   // known: a raised hand is left alone
+        c.tips(controllers = false)
+        assertEquals(null, words())
+        c.tips(controllers = true)
+        assertEquals(text(R.string.hand_tips_buttons), words())
+    }
+
     @Test fun steps() {
         named("Screen size +").performClick()
         assertEquals(56f, s.screenDeg, 1e-4f)

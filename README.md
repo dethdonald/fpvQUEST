@@ -64,12 +64,21 @@ The Quest build shows the picture on a screen in front of you, with the same rad
 1. Turn on developer mode for the headset, and install `fpvquest.apk` (`adb install -r fpvquest.apk`, or
    SideQuest). It is under Unknown Sources as **fpvQUEST**.
 2. Plug the adapter into the headset's USB-C port and allow it when asked.
-3. For the menu, pinch with your left hand, palm toward you, or press the left controller's menu button. On the right
+3. For the menu, turn your left palm to your face and pinch, or press the left controller's menu button. On the right
    controller, A starts and stops a recording and B centers the screen.
 
-**By hand:** raise a hand to about eye level, pinch and hold. The screen gets a white frame and goes with your hand; push
-it away or pull it nearer. Pinch with both hands and pull them apart to make it larger, together to make it smaller. Let go
-and it stays. Pinches lower down, as on a radio's sticks, are ignored; switch **Hand gestures** off to be sure.
+**By hand**, no controllers needed:
+
+- **Menu:** left palm to your face, pinch and let go. (The right palm is Quest's own menu.)
+- **Center or record:** the same, but keep pinching: a row opens. Slide left for Center, right for Record, and let go.
+  Lower your hand to cancel.
+- **Move the screen:** raise a hand to about eye level, pinch and hold. Push it away or pull it nearer; near the middle it
+  snaps straight.
+- **Resize it:** the same with both hands, then pull them apart or together.
+
+The picture shows each step, and tips show how until you have used them a few times (**View > Control > Show tips** brings
+them back). A hand that holds a Quest controller or your radio does nothing: the app takes two hands held low, side by side
+and still for a second as holding a radio, until one leaves it. Holding Quest's own recenter centers this screen too.
 
 **Updates:** the app looks for a newer build here as it starts. **View > App > App update** downloads and installs it; the
 headset asks you to confirm, and the first time to allow installs from this app.

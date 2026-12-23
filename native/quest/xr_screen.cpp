@@ -22,6 +22,8 @@
 #include "eye_share.h"
 #include "log.h"
 #include "quest/menu_gesture.hpp"
+#include "quest/palm_menu.hpp"
+#include "quest/radio_hold.hpp"
 #include "quest/refresh_rate.hpp"
 #include "quest/screen_grab.hpp"
 #include "quest/view_place.hpp"
@@ -90,7 +92,17 @@ struct XrScreen::Impl {
     PFN_xrLocateHandJointsEXT locate_hand = nullptr;
     PFN_xrDestroyHandTrackerEXT destroy_hand = nullptr;
     XrHandTrackerEXT hand[2] = {XR_NULL_HANDLE, XR_NULL_HANDLE};
-    pt::MenuGesture gesture;
+    PalmMenu palm;
+    RadioHold radio;
+    // Bare hands alone (XR_EXT_hand_tracking_data_source): a hand that holds a Quest controller, which the runtime can
+    // make up from the controller, is none.
+    bool bare_only = false;
+    HandCue cue;
+    bool tell_cue = false;
+    double bare_t = -1;                            // when a bare hand was last seen
+    XrPath touch = XR_NULL_PATH, side[2] = {XR_NULL_PATH, XR_NULL_PATH};
+    std::atomic<bool> controllers{false};
+    XrTime began_at = 0;                           // the first frame of the session as it runs now
     // The left controller's menu button.
     XrActionSet actions = XR_NULL_HANDLE;
     XrAction menu = XR_NULL_HANDLE, record = XR_NULL_HANDLE, centre = XR_NULL_HANDLE;
@@ -115,6 +127,7 @@ struct XrScreen::Impl {
     void handle_events();
     void hand_frame(XrTime t, View& v);
     void button_frame();
+    double frame_t = 0;   // this frame's time, s
     bool place(XrTime t, View& v);
 };
 
@@ -192,6 +205,8 @@ bool XrScreen::init(JavaVM* vm, jobject activity) {
                                      XR_FB_COMPOSITION_LAYER_IMAGE_LAYOUT_EXTENSION_NAME};
     const bool hand_ext = has(XR_EXT_HAND_TRACKING_EXTENSION_NAME);
     if (hand_ext) exts.push_back(XR_EXT_HAND_TRACKING_EXTENSION_NAME);
+    d.bare_only = hand_ext && has(XR_EXT_HAND_TRACKING_DATA_SOURCE_EXTENSION_NAME);
+    if (d.bare_only) exts.push_back(XR_EXT_HAND_TRACKING_DATA_SOURCE_EXTENSION_NAME);
     d.passthrough_available = has(XR_FB_PASSTHROUGH_EXTENSION_NAME);
     if (d.passthrough_available) exts.push_back(XR_FB_PASSTHROUGH_EXTENSION_NAME);
     const bool rate_ext = has(XR_FB_DISPLAY_REFRESH_RATE_EXTENSION_NAME);
@@ -200,7 +215,7 @@ bool XrScreen::init(JavaVM* vm, jobject activity) {
     if (d.curve_available) exts.push_back(XR_KHR_COMPOSITION_LAYER_CYLINDER_EXTENSION_NAME);
     const bool perf_ext = has(XR_EXT_PERFORMANCE_SETTINGS_EXTENSION_NAME);
     if (perf_ext) exts.push_back(XR_EXT_PERFORMANCE_SETTINGS_EXTENSION_NAME);
-    LOG("xr: hand tracking %s, passthrough %s", hand_ext ? "available" : "NOT available",
+    LOG("xr: hand tracking %s%s, passthrough %s", hand_ext ? "available" : "NOT available", d.bare_only ? " (bare hands told from controllers)" : "",
         d.passthrough_available ? "available" : "NOT available");
     XrInstanceCreateInfoAndroidKHR ai{XR_TYPE_INSTANCE_CREATE_INFO_ANDROID_KHR};
     ai.applicationVM = vm;
@@ -289,6 +304,11 @@ void XrScreen::Impl::make_hands() {
     xrGetInstanceProcAddr(instance, "xrDestroyHandTrackerEXT", (PFN_xrVoidFunction*)&destroy_hand);
     XrHandTrackerCreateInfoEXT hc{XR_TYPE_HAND_TRACKER_CREATE_INFO_EXT};
     hc.handJointSet = XR_HAND_JOINT_SET_DEFAULT_EXT;
+    XrHandTrackingDataSourceEXT bare = XR_HAND_TRACKING_DATA_SOURCE_UNOBSTRUCTED_EXT;
+    XrHandTrackingDataSourceInfoEXT source{XR_TYPE_HAND_TRACKING_DATA_SOURCE_INFO_EXT};
+    source.requestedDataSourceCount = 1;
+    source.requestedDataSources = &bare;
+    if (bare_only) hc.next = &source;
     for (int i = 0; i < 2; ++i) {
         hc.hand = i ? XR_HAND_RIGHT_EXT : XR_HAND_LEFT_EXT;
         if (!create_hand || !ok(create_hand(session, &hc, &hand[i]), "hand tracker")) hand[i] = XR_NULL_HANDLE;
@@ -317,6 +337,9 @@ void XrScreen::Impl::make_actions() {
         return;
     XrInteractionProfileSuggestedBinding sb{XR_TYPE_INTERACTION_PROFILE_SUGGESTED_BINDING};
     xrStringToPath(instance, "/interaction_profiles/oculus/touch_controller", &sb.interactionProfile);
+    touch = sb.interactionProfile;
+    xrStringToPath(instance, "/user/hand/left", &side[0]);
+    xrStringToPath(instance, "/user/hand/right", &side[1]);
     sb.countSuggestedBindings = 3;
     sb.suggestedBindings = bindings;
     if (!ok(xrSuggestInteractionProfileBindings(instance, &sb), "button bindings")) return;
@@ -369,6 +392,14 @@ bool XrScreen::take_grab(ScreenGrab::Mode& mode, Placement& at) {
     return true;
 }
 
+bool XrScreen::take_cue(HandCue& cue) {
+    if (!d_->tell_cue) return false;
+    d_->tell_cue = false;
+    cue = d_->cue;
+    return true;
+}
+
+bool XrScreen::controllers_held() const { return d_->controllers; }
 bool XrScreen::take_record() { return d_->record_request.exchange(false); }
 bool XrScreen::take_menu() { return d_->menu_request.exchange(false); }
 
@@ -388,6 +419,7 @@ void XrScreen::Impl::handle_events() {
                 bi.primaryViewConfigurationType = XR_VIEW_CONFIGURATION_TYPE_PRIMARY_STEREO;
                 running = ok(xrBeginSession(session, &bi), "begin session");
                 hold = {};   // a session begun again is asked again
+                began_at = 0;
                 // Unasked, Horizon picks the CPU level by utilization and runs cpu3-5 at 1.38-1.92 GHz, 90-100 %
                 // busy under the radio's threads (2.4 cores of the app's three): blocks dropped at each step down.
                 if (running && set_perf)
@@ -403,7 +435,12 @@ void XrScreen::Impl::handle_events() {
             exiting = true;
         } else if (e.type == XR_TYPE_EVENT_DATA_REFERENCE_SPACE_CHANGE_PENDING) {
             const auto& c = reinterpret_cast<XrEventDataReferenceSpaceChangePending&>(e);
-            if (c.referenceSpaceType == XR_REFERENCE_SPACE_TYPE_LOCAL) recentred_at = c.changeTime;
+            if (c.referenceSpaceType == XR_REFERENCE_SPACE_TYPE_LOCAL) {
+                recentred_at = c.changeTime;
+                // Horizon's own recenter (the right palm pinched and held, or the Meta button) is for this screen too.
+                // Not as the headset is put on, when the space can move by itself: where the screen was set stays then.
+                if (began_at && c.changeTime - began_at > 5'000'000'000) recentre = true;
+            }
         } else if (e.type == XR_TYPE_EVENT_DATA_DISPLAY_REFRESH_RATE_CHANGED_FB) {
             const auto& c = reinterpret_cast<XrEventDataDisplayRefreshRateChangedFB&>(e);
             LOG("xr: refresh %.2f -> %.2f Hz", c.fromDisplayRefreshRate, c.toDisplayRefreshRate);
@@ -412,9 +449,9 @@ void XrScreen::Impl::handle_events() {
     }
 }
 
-// The hands, seen from the eyes (VIEW space): the left's open gesture, and both on the screen (`v` is where it is, and
-// where they put it). The runtime gives hands only while the session has input focus: none while Horizon's pointer is
-// on the menu window, so the gesture opens it and cannot close it.
+// The hands, seen from the eyes (VIEW space): the left palm's menu, and both on the screen (`v` is where it is, and
+// where they put it). None of it with a Quest controller in that hand, or while it is on the drone's radio. The runtime
+// gives hands only while the session has input focus: none while Horizon's pointer is on the menu window.
 void XrScreen::Impl::hand_frame(XrTime t, View& v) {
     pt::GestureHand in[2];
     for (int i = 0; i < 2; ++i) {
@@ -425,9 +462,10 @@ void XrScreen::Impl::hand_frame(XrTime t, View& v) {
         XrHandJointsLocateInfoEXT li{XR_TYPE_HAND_JOINTS_LOCATE_INFO_EXT};
         li.baseSpace = view;
         li.time = t;
-        // (the right hand only takes hold of the screen; the left opens the menu too)
-        if ((i == 1 && !v.hands) || !hand[i] || !locate_hand || state != XR_SESSION_STATE_FOCUSED || XR_FAILED(locate_hand(hand[i], &li, &jl)) ||
-            !jl.isActive)
+        XrHandTrackingDataSourceStateEXT source{XR_TYPE_HAND_TRACKING_DATA_SOURCE_STATE_EXT};
+        if (bare_only) jl.next = &source;
+        if (!hand[i] || !locate_hand || state != XR_SESSION_STATE_FOCUSED || XR_FAILED(locate_hand(hand[i], &li, &jl)) ||
+            !jl.isActive || (bare_only && (!source.isActive || source.dataSource != XR_HAND_TRACKING_DATA_SOURCE_UNOBSTRUCTED_EXT)))
             continue;
         auto valid = [&](int j) {
             return (joints[j].locationFlags & XR_SPACE_LOCATION_POSITION_VALID_BIT) &&
@@ -439,11 +477,6 @@ void XrScreen::Impl::hand_frame(XrTime t, View& v) {
         in[i].index_tip = v3(joints[XR_HAND_JOINT_INDEX_TIP_EXT].pose.position);
         in[i].palm = {q4(joints[XR_HAND_JOINT_PALM_EXT].pose.orientation), v3(joints[XR_HAND_JOINT_PALM_EXT].pose.position)};
     }
-    if (held == ScreenGrab::Mode::None && gesture.update(in[0], {})) {
-        menu_request = true;
-        LOG("xr: open gesture");
-    }
-
     // Which way is up, for the hands' height: not known, no hold.
     XrSpaceLocation head{XR_TYPE_SPACE_LOCATION};
     const bool level = local && (in[0].valid || in[1].valid) && XR_SUCCEEDED(xrLocateSpace(view, local, t, &head)) &&
@@ -461,9 +494,33 @@ void XrScreen::Impl::hand_frame(XrTime t, View& v) {
         hands[i].to_eyes = -(faces.x * p.x + faces.y * p.y + faces.z * p.z) / far;
     }
     const double now = double(t) * 1e-9;
+    if (hands[0].valid || hands[1].valid) bare_t = now;
+    const bool was_radio = radio.held();
+    radio.update(hands, held != ScreenGrab::Mode::None || palm.busy(), now);
+    if (radio.held() != was_radio) LOG("xr: hands %s the radio", was_radio ? "off" : "on");
+    const auto bar = [](ScreenGrab::Hand& h) { h = {}, h.barred = true; };
+    for (int i = 0; i < 2; ++i)
+        if (radio.on(i)) bar(hands[i]);
+    // the palm's menu first; the hand at it does not hold the screen, nor the other way round
+    ScreenGrab::Hand left = hands[0];
+    if (held != ScreenGrab::Mode::None) bar(left);
+    PalmMenu::Choice done = PalmMenu::Choice::Nothing;
+    if (palm.update(left, now)) {
+        done = palm.choice();
+        if (done == PalmMenu::Choice::Menu) menu_request = true;
+        if (done == PalmMenu::Choice::Record) record_request = true;
+        if (done == PalmMenu::Choice::Center) recentre = true;
+        LOG("xr: palm menu: %s", done == PalmMenu::Choice::Menu ? "menu" : done == PalmMenu::Choice::Record ? "record" : "center");
+    }
+    if (palm.busy()) bar(hands[0]);
     const ScreenGrab::Mode was = held;
     held = grab.update(hands, v.pinned, v.hands, now, v.at);
     if (held != was) LOG("xr: screen %s", held == ScreenGrab::Mode::Move ? "held" : held == ScreenGrab::Mode::Resize ? "held by both hands" : "let go");
+    const HandCue seen{int(palm.stage()), int(palm.choice()), v.hands ? int(grab.cue()) : 0, int(done)};
+    if (seen.palm != cue.palm || seen.choice != cue.choice || seen.near != cue.near || done != PalmMenu::Choice::Nothing) {
+        cue = seen;
+        tell_cue = true;
+    }
     if (held != was || (held != ScreenGrab::Mode::None && now - told_t >= 0.1)) {
         tell = true;
         told_t = now;
@@ -479,6 +536,14 @@ void XrScreen::Impl::button_frame() {
     si.countActiveActionSets = 1;
     si.activeActionSets = &active;
     if (XR_FAILED(xrSyncActions(session, &si))) return;
+    if (frames % 45 == 0) {   // for what the app's tips are about
+        bool held_any = false;
+        for (XrPath hand_path : side) {
+            XrInteractionProfileState ps{XR_TYPE_INTERACTION_PROFILE_STATE};
+            held_any |= XR_SUCCEEDED(xrGetCurrentInteractionProfile(session, hand_path, &ps)) && touch && ps.interactionProfile == touch;
+        }
+        controllers = held_any && (bare_t < 0 || frame_t - bare_t > 2);
+    }
     const auto pressed = [&](XrAction action) {
         XrActionStateGetInfo gi{XR_TYPE_ACTION_STATE_GET_INFO};
         gi.action = action;
@@ -547,11 +612,13 @@ bool XrScreen::frame() {
         ok(d.request_rate(d.session, want), "refresh rate request");
     }
 
+    if (!d.began_at) d.began_at = fs.predictedDisplayTime;
     View v, given;
     {
         std::lock_guard<std::mutex> l(d.view_m);
         v = given = d.want;
     }
+    d.frame_t = double(fs.predictedDisplayTime) * 1e-9;
     d.button_frame();
     v.at = held_to(v.at, !v.pinned);
     if (d.recentre.exchange(false)) {

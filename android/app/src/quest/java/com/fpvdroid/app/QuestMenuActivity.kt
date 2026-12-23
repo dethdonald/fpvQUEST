@@ -29,6 +29,12 @@ class QuestMenuActivity : Activity() {
             from.startActivity(Intent(from, QuestMenuActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         }
 
+        /** The gesture and the button that open it close it too; not in the moment after, when it is still on its way. */
+        internal fun toggle(from: QuestActivity) {
+            val up = shown?.takeIf { !it.isFinishing }
+            if (up == null) open(from) else if (SystemClock.uptimeMillis() - up.since > 1000) close()
+        }
+
         /** Also while it is still starting: it finishes itself when it arrives. */
         internal fun close() {
             wanted = false
@@ -40,6 +46,7 @@ class QuestMenuActivity : Activity() {
     }
 
     private var menu: MenuView? = null
+    private val since = SystemClock.uptimeMillis()
 
     override fun attachBaseContext(base: Context) {
         super.attachBaseContext(base)

@@ -45,6 +45,14 @@ void tell_grab(JNIEnv* env, quest::ScreenGrab::Mode mode, const quest::Placement
     env->DeleteLocalRef(c);
 }
 
+void tell_cue(JNIEnv* env, const quest::HandCue& cue) {
+    jclass c = env->GetObjectClass(g_activity);
+    jmethodID m = env->GetMethodID(c, "onXrHands", "(IIII)V");
+    if (m) env->CallVoidMethod(g_activity, m, jint(cue.palm), jint(cue.choice), jint(cue.near), jint(cue.done));
+    if (env->ExceptionCheck()) { env->ExceptionDescribe(); env->ExceptionClear(); }
+    env->DeleteLocalRef(c);
+}
+
 void run() {
     JNIEnv* env = nullptr;
     if (g_vm->AttachCurrentThread(&env, nullptr) != JNI_OK) return;
@@ -65,6 +73,8 @@ void run() {
                  screen.overlay_surface());
             while (!g_stop && screen.frame()) {
                 quest_display_hz(screen.refresh_hz());
+                quest::HandCue cue;
+                if (screen.take_cue(cue)) tell_cue(env, cue);
                 if (screen.take_menu()) call(env, "onXrMenu", "()V");
                 if (screen.take_record()) call(env, "onXrRecord", "()V");
                 quest::ScreenGrab::Mode mode;
@@ -121,6 +131,11 @@ JNIEXPORT void JNICALL Java_com_fpvdroid_app_QuestXr_followVideo(JNIEnv*, jclass
     std::lock_guard<std::mutex> l(g_m);
     g_fps = fps;
     if (g_screen) g_screen->follow_video(fps);
+}
+
+JNIEXPORT jboolean JNICALL Java_com_fpvdroid_app_QuestXr_controllersHeld(JNIEnv*, jclass) {
+    std::lock_guard<std::mutex> l(g_m);
+    return g_screen && g_screen->controllers_held();
 }
 
 JNIEXPORT jboolean JNICALL Java_com_fpvdroid_app_QuestXr_passthroughAvailable(JNIEnv*, jclass) { return g_passthrough; }

@@ -127,9 +127,39 @@ static void what_takes_no_hold() {
     r.put(1, 0, 0, -0.4f, false), r.run(0.1), r.put(1, 0, 0, -0.4f, true);
     assert(r.run(0.5) == Mode::Move);
     r.h[1].valid = false;
-    assert(r.run(0.1) == Mode::None);
+    assert(r.run(0.1) == Mode::Move);   // ... for a moment: still held
+    r.h[1].valid = true;
+    assert(r.run(0.1) == Mode::Move);
+    r.h[1].valid = false;
+    assert(r.run(0.2) == Mode::None);
     r.put(1, 0.3f, 0, -0.4f, true);
     assert(r.run(1) == Mode::None && near(r.at.yaw, 0));
+}
+
+static void cues() {
+    using Cue = ScreenGrab::Cue;
+    Rig r;
+    r.put(1, 0.1f, -0.1f, -0.4f, false);
+    r.run(0.1);
+    assert(r.grab.cue() == Cue::None);     // a hand on its way past
+    r.run(0.4);
+    assert(r.grab.cue() == Cue::Raised);
+    r.put(1, 0.1f, -0.1f, -0.4f, true);
+    r.run(0.05);
+    assert(r.grab.cue() == Cue::Pinched);
+    assert(r.run(0.3) == Mode::Move && r.grab.cue() == Cue::None);
+    r = {};
+    r.put(1, 0.1f, -0.5f, -0.3f, false);   // in the lap
+    r.run(1);
+    assert(r.grab.cue() == Cue::None);
+}
+
+static void near_the_middle_is_the_middle() {
+    Rig r;
+    r.at.yaw = 0.2f;
+    r.put(1, 0, 0, -0.4f, false), r.run(0.1), r.put(1, 0, 0, -0.4f, true), r.run(0.3);
+    r.put(1, 0.4f * std::sin(0.18f), 0, -0.4f * std::cos(0.18f), true), r.run(1);
+    assert(near(r.at.yaw, 0, 0.001f));
 }
 
 static void limits() {
@@ -169,6 +199,8 @@ int main() {
     second_hand_joins_a_move();
     sticks_are_left_alone();
     what_takes_no_hold();
+    cues();
+    near_the_middle_is_the_middle();
     limits();
     placed_facing();
     std::puts("quest grab: ok");

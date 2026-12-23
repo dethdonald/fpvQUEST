@@ -17,4 +17,6 @@ object QuestXr {
     /** Known once the scene is made (onXrSurfaces). */
     @JvmStatic external fun passthroughAvailable(): Boolean
     @JvmStatic external fun curveAvailable(): Boolean
+    /** Quest controllers are in hand, not bare hands. */
+    @JvmStatic external fun controllersHeld(): Boolean
 }

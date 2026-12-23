@@ -47,9 +47,22 @@ void ScreenGrab::begin(Mode m, const Hand (&hands)[2], int hand, bool pinned, co
     apart0_ = apart(hands);
 }
 
-ScreenGrab::Mode ScreenGrab::update(const Hand (&hands)[2], bool pinned, bool allowed, double t, Placement& at) {
+bool ScreenGrab::meant(const Hand& h) {
+    const float reach = length(h.in_view);
+    return reach > kNearest && -h.in_view.z > kInView * reach && h.in_room.y > -kLowest && h.to_eyes < kPalmAway;
+}
+
+ScreenGrab::Mode ScreenGrab::update(const Hand (&seen)[2], bool pinned, bool allowed, double t, Placement& at) {
     const float dt = std::clamp(float(t - last_), 0.f, 0.1f);
     last_ = t;
+    cue_ = Cue::None;
+    Hand hands[2];
+    for (int i = 0; i < 2; ++i) {
+        if (seen[i].valid) last_seen_[i] = seen[i], seen_t_[i] = t;
+        else if (seen[i].barred) seen_t_[i] = -1;
+        hands[i] = seen[i];
+        if (!seen[i].valid && seen_t_[i] >= 0 && t - seen_t_[i] < kLost) hands[i] = last_seen_[i];   // lost for a moment
+    }
     for (int i = 0; i < 2; ++i) {
         const Hand& h = hands[i];
         Pinch& p = pinch_[i];
@@ -62,9 +75,10 @@ ScreenGrab::Mode ScreenGrab::update(const Hand (&hands)[2], bool pinned, bool al
         if (!p.closed) {
             p.seen_open = true;
             p.ready = false;
+            if (!meant(h)) p.raised = -1;
+            else if (p.raised < 0) p.raised = t;
         } else if (!was && p.seen_open) {   // just closed: where, says whether it is meant for the screen
-            const float reach = length(h.in_view);
-            p.ready = reach > kNearest && -h.in_view.z > kInView * reach && h.in_room.y > -kLowest && h.to_eyes < kPalmAway;
+            p.ready = meant(h);
             p.since = t;
         }
     }
@@ -83,7 +97,13 @@ ScreenGrab::Mode ScreenGrab::update(const Hand (&hands)[2], bool pinned, bool al
         else if (mode_ == Mode::None && held[0] != held[1] && long_enough(held[0] ? 0 : 1))
             begin(Mode::Move, hands, held[0] ? 0 : 1, pinned, at);
     }
-    if (mode_ == Mode::None) return mode_;
+    if (mode_ == Mode::None) {
+        for (const Pinch& p : pinch_) {
+            if (p.closed && p.ready && !spent_) cue_ = Cue::Pinched;
+            else if (!p.closed && p.raised >= 0 && t - p.raised >= kRaised && cue_ == Cue::None) cue_ = Cue::Raised;
+        }
+        return mode_;
+    }
 
     // Moved or resized as a thing in the room is: its width in metres is its own, and farther off it looks smaller.
     const float width = screen_width(from_.size_deg, from_.distance_m);
@@ -99,6 +119,7 @@ ScreenGrab::Mode ScreenGrab::update(const Hand (&hands)[2], bool pinned, bool al
         to_.distance_m = std::clamp(from_.distance_m * std::exp(kReachGain * reach), kDistanceMin, kDistanceMax);
         to_.size_deg = degrees_for(width, to_.distance_m);
     }
+    if (mode_ == Mode::Move && !pinned && std::fabs(to_.yaw) < kSnap && std::fabs(to_.pitch) < kSnap) to_.yaw = to_.pitch = 0;
     to_ = held_to(to_, !pinned);
     const float k = 1 - std::exp(-dt / kSettle);
     at.size_deg += (to_.size_deg - at.size_deg) * k;
