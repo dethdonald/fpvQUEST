@@ -44,7 +44,8 @@ class RadioHold {
         else if (t - off_since_ >= kGone) held_ = false, since_ = -1;
 
         const bool stick[2] = {h[0].gap < kStick, h[1].gap < kStick};
-        const bool like = !holding && (!palm || (stick[0] && stick[1])) && h[0].valid && h[1].valid && grip(h[0].in_room, h[1].in_room);
+        // (one hand known to be on the radio and the other at the palm's menu: just that, however near they are)
+        const bool like = !holding && (!palm || (!held_ && stick[0] && stick[1])) && h[0].valid && h[1].valid && grip(h[0].in_room, h[1].in_room);
         if (!like) { since_ = -1; return; }
         if (since_ < 0 || far(h[0].in_room, from_[0]) > kStill || far(h[1].in_room, from_[1]) > kStill) {
             since_ = t;
