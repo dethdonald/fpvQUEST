@@ -496,7 +496,7 @@ void XrScreen::Impl::hand_frame(XrTime t, View& v) {
     const double now = double(t) * 1e-9;
     if (hands[0].valid || hands[1].valid) bare_t = now;
     const bool was_radio = radio.held();
-    radio.update(hands, held != ScreenGrab::Mode::None || palm.busy(), now);
+    radio.update(hands, held != ScreenGrab::Mode::None, palm.busy(), now);
     if (radio.held() != was_radio) LOG("xr: hands %s the radio", was_radio ? "off" : "on");
     const auto bar = [](ScreenGrab::Hand& h) { h = {}, h.barred = true; };
     for (int i = 0; i < 2; ++i)

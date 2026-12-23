@@ -34,7 +34,7 @@ bool PalmMenu::update(const ScreenGrab::Hand& h, double t) {
         }
         seen_open_ = true;
         stage_ = facing ? Stage::Ready : Stage::Away;
-        return choice_ != Choice::Nothing;
+        return choice_ != Choice::Nothing && t - since_ >= kTap;
     }
     if (closed_) {
         if (!was && seen_open_ && facing) {

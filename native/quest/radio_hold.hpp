@@ -1,7 +1,8 @@
 #pragma once
 // Whether the hands are on the drone's radio. Its sticks are pinched for minutes on end, and no pinch there is meant for
 // the app. The headset does not see the radio, so it goes by how one is held: both hands under the eyes, side by side as
-// far apart as a radio is wide, level with each other, and still. A hand is free again once it has left its place
+// far apart as a radio is wide, level with each other, and still. With a stick between thumb and finger (a pinch grip) in
+// either, that is a radio at once, before any gesture can begin. A hand is free again once it has left its place
 // there, so a pilot can take one off the radio for a gesture; put back, it is the radio's again.
 // Pure maths: tests/quest_palm_test.cpp. Metres from the head, the room's axes.
 #include <cmath>
@@ -17,11 +18,15 @@ class RadioHold {
     static constexpr float kLevel = 0.08f;                  // one no higher or farther than the other than this
     static constexpr float kStill = 0.04f;                  // each within this of where it was ...
     static constexpr double kFor = 1.0;                     // ... for this long
+    // A pinch grip: the tips are a stick's thickness apart and more, on either side of what counts as a pinch.
+    static constexpr float kStick = 0.045f;
+    static constexpr double kForPinched = 0.05;             // (ScreenGrab::kHold is 0.2)
     static constexpr float kLeft = 0.13f;                   // this far from its place, a hand has left the radio
     static constexpr double kGone = 1.0;                    // both off it for this long: it was put down
 
-    // One frame. `busy`: the hands are at a gesture already (one is not a radio's).
-    void update(const ScreenGrab::Hand (&h)[2], bool busy, double t) {
+    // One frame. `holding`: the screen is in the hands. `palm`: the left is at the palm's menu, which the right has no
+    // pinch in: with one there, the left's is on a stick too.
+    void update(const ScreenGrab::Hand (&h)[2], bool holding, bool palm, double t) {
         bool any_on = false;
         for (int i = 0; i < 2; ++i) {
             if (!h[i].valid) continue;   // out of sight, as on a radio while the pilot looks ahead: as it was
@@ -34,12 +39,13 @@ class RadioHold {
         if (any_on || !held_) off_since_ = t;
         else if (t - off_since_ >= kGone) held_ = false, since_ = -1;
 
-        const bool like = !busy && h[0].valid && h[1].valid && grip(h[0].in_room, h[1].in_room);
+        const bool stick[2] = {h[0].gap < kStick, h[1].gap < kStick};
+        const bool like = !holding && (!palm || (stick[0] && stick[1])) && h[0].valid && h[1].valid && grip(h[0].in_room, h[1].in_room);
         if (!like) { since_ = -1; return; }
         if (since_ < 0 || far(h[0].in_room, from_[0]) > kStill || far(h[1].in_room, from_[1]) > kStill) {
             since_ = t;
             from_[0] = h[0].in_room, from_[1] = h[1].in_room;
-        } else if (t - since_ >= kFor && !(held_ && on_[0] && on_[1])) {
+        } else if (t - since_ >= (stick[0] || stick[1] ? kForPinched : kFor) && !(held_ && on_[0] && on_[1])) {
             held_ = on_[0] = on_[1] = true;
             at_[0] = h[0].in_room, at_[1] = h[1].in_room;
             off_since_ = t;

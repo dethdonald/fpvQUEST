@@ -17,6 +17,7 @@ class PalmMenu {
     static constexpr float kLowest = 0.45f;    // under the eyes: a palm is looked at lower than a screen is reached for
     static constexpr float kNearest = 0.12f;
     static constexpr double kDwell = 0.2;      // the palm this long before it is said to be seen (a pinch need not wait)
+    static constexpr double kTap = 0.08;       // a shorter pinch is a flicker, or a finger finding a stick (RadioHold)
     static constexpr double kOpen = 0.35;      // a pinch this long opens the row
     static constexpr float kSlide = 0.045f;    // to a side for its choice, m; back within kSlideKept for the middle
     static constexpr float kSlideKept = 0.03f;

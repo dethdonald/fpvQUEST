@@ -77,8 +77,9 @@ The Quest build shows the picture on a screen in front of you, with the same rad
 - **Resize it:** the same with both hands, then pull them apart or together.
 
 The picture shows each step, and tips show how until you have used them a few times (**View > Control > Show tips** brings
-them back). A hand that holds a Quest controller or your radio does nothing: the app takes two hands held low, side by side
-and still for a second as holding a radio, until one leaves it. Holding Quest's own recenter centers this screen too.
+them back). A hand that holds a Quest controller or your radio does nothing. The app knows a radio by two hands held low
+and side by side: at once if you pinch the sticks, after a second of holding still if you use your thumbs. Take a hand off
+it and that hand works again. Holding Quest's own recenter centers this screen too.
 
 **Updates:** the app looks for a newer build here as it starts. **View > App > App update** downloads and installs it; the
 headset asks you to confirm, and the first time to allow installs from this app.

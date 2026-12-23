@@ -145,7 +145,7 @@ static void cues() {
     r.run(0.4);
     assert(r.grab.cue() == Cue::Raised);
     r.put(1, 0.1f, -0.1f, -0.4f, true);
-    r.run(0.05);
+    r.run(0.1);
     assert(r.grab.cue() == Cue::Pinched);
     assert(r.run(0.3) == Mode::Move && r.grab.cue() == Cue::None);
     r = {};

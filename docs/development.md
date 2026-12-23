@@ -51,10 +51,12 @@ tested on a PC.
   taken. A short pinch opens the menu, a kept one a row (Center, Menu, Record), as Quest's quick actions do, and it is the
   letting go that does it. Thumb swipes (`XR_META_hand_tracking_microgestures`) were left out: thumbs on a radio's sticks
   make them all the time. A pinch held 0.2 s by one hand moves the screen about the head, by both resizes it
-  (`screen_grab.hpp`), if it closed within 50 degrees of straight ahead, no more than 0.35 m under the eyes and with the
+  (`screen_grab.hpp`), if it closed within 50 degrees of straight ahead, no more than 0.3 m under the eyes and with the
   palm not turned to them: a palm is the menu's or the screen's, with no angle between that is neither's.
 - **What is in the hands.** `XR_EXT_hand_tracking_data_source` asks for bare hands alone, so one with a Quest controller in
-  it is none. A drone's radio is not seen: `radio_hold.hpp` goes by how one is held, and each hand is free again once it
+  it is none. A drone's radio is not seen: `radio_hold.hpp` goes by how one is held (a stick
+  pinched between thumb and finger looks just like the app's own pinch, so that grip is taken for a radio within 0.05 s,
+  before any gesture can begin; `quest_palm_test.cpp` flies 2000 such pilots), and each hand is free again once it
   has left it.
 - **What the hands are shown** (`HandCues.kt`): each step as it is taken, with a click, and tips that go after three uses.
 - **Updates** (`Updater.kt`): CI puts `version.json` (build number, the APK's SHA-256) beside the APK in the rolling

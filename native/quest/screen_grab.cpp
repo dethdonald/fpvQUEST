@@ -99,7 +99,7 @@ ScreenGrab::Mode ScreenGrab::update(const Hand (&seen)[2], bool pinned, bool all
     }
     if (mode_ == Mode::None) {
         for (const Pinch& p : pinch_) {
-            if (p.closed && p.ready && !spent_) cue_ = Cue::Pinched;
+            if (p.closed && p.ready && !spent_ && t - p.since >= 0.07) cue_ = Cue::Pinched;
             else if (!p.closed && p.raised >= 0 && t - p.raised >= kRaised && cue_ == Cue::None) cue_ = Cue::Raised;
         }
         return mode_;

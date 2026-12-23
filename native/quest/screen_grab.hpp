@@ -39,7 +39,7 @@ class ScreenGrab {
     static constexpr float kHold = 0.2f;       // a pinch this long takes hold: a passing one does nothing
     // Where a pinch may take hold. A pilot pinches the sticks of a transmitter held at the belly, for minutes: that is
     // more than this far under the eyes however far the head looks down.
-    static constexpr float kLowest = 0.35f;
+    static constexpr float kLowest = 0.3f;
     static constexpr float kNearest = 0.2f;    // nearer the face than this is no reach for a screen
     static constexpr float kInView = 0.64f;    // the cosine of how far off straight ahead (50 degrees)
     static constexpr float kPalmAway = 0.5f;   // a palm turned to the eyes this much is the menu's (palm_menu.hpp; the right: Horizon's)

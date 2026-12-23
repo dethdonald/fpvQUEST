@@ -35,7 +35,7 @@ struct Rig {
 };
 
 static void short_pinch_opens_the_menu() {
-    for (double held : {0.05, 0.2, 0.34, 0.6, 3.0}) {   // kept long and not moved: the menu too
+    for (double held : {0.1, 0.2, 0.34, 0.6, 3.0}) {   // kept long and not moved: the menu too
         Rig r;
         r.palm(0.3, false);
         assert(r.m.stage() == Stage::Ready);
@@ -46,6 +46,8 @@ static void short_pinch_opens_the_menu() {
     }
     Rig r;   // pinched at once, before the palm was said to be seen
     r.palm(0.05, false), r.palm(0.1, true), r.palm(0.1, false);
+    assert(r.chosen == 1);
+    r.palm(0.05, true), r.palm(0.2, false);   // a flicker
     assert(r.chosen == 1);
 }
 
@@ -108,12 +110,13 @@ struct Radio {
     RadioHold r;
     double t = 0;
     std::mt19937 rng{3};
+    bool pinch = false;   // thumbs on the sticks; else a pinch grip
     void run(double s, float lx, float ly, float lz, float rx, float ry, float rz, float shake = 0.004f, bool seen = true) {
         std::normal_distribution<float> n(0, shake);
         for (int i = 0; i < int(s * 90); ++i) {
             Hand h[2];
-            if (seen) h[0] = hand(lx + n(rng), ly + n(rng), lz + n(rng), true, 0.6f), h[1] = hand(rx + n(rng), ry + n(rng), rz + n(rng), true, 0.6f);
-            r.update(h, false, t += 1 / 90.0);
+            if (seen) h[0] = hand(lx + n(rng), ly + n(rng), lz + n(rng), pinch, 0.6f), h[1] = hand(rx + n(rng), ry + n(rng), rz + n(rng), pinch, 0.6f);
+            r.update(h, false, false, t += 1 / 90.0);
         }
     }
 };
@@ -157,6 +160,89 @@ static void hands_not_on_it() {
     assert(!q.r.held());
 }
 
+// All of it together, as XrScreen::hand_frame has it: what a session comes to.
+struct Session {
+    RadioHold radio;
+    PalmMenu palm;
+    ScreenGrab grab;
+    Placement at;
+    double t = 0;
+    int menus = 0, holds = 0, frames_shown = 0;
+    void frame(Hand l, Hand r) {
+        Hand h[2] = {l, r};
+        t += 1 / 90.0;
+        const auto bar = [](Hand& x) { x = {}, x.barred = true; };
+        const bool held = grab_mode != ScreenGrab::Mode::None;
+        radio.update(h, held, palm.busy(), t);
+        for (int i = 0; i < 2; ++i)
+            if (radio.on(i)) bar(h[i]);
+        Hand left = h[0];
+        if (held) bar(left);
+        menus += palm.update(left, t);
+        if (palm.busy()) bar(h[0]);
+        grab_mode = grab.update(h, false, true, t, at);
+        holds += grab_mode != ScreenGrab::Mode::None;
+        frames_shown += grab.cue() == ScreenGrab::Cue::Pinched;
+    }
+    ScreenGrab::Mode grab_mode = ScreenGrab::Mode::None;
+};
+
+// Pilots who pinch the sticks, the radio anywhere from the chest to the lap, the palms turned any way: it is picked up,
+// flown (fingers and hands on the move, tips opening and closing on the stick, hands lost and found) and let go of now
+// and then. Nothing is to come of it.
+static void a_pinch_grip_does_nothing() {
+    std::mt19937 rng(11);
+    const auto in = [&](float a, float b) { return std::uniform_real_distribution<float>(a, b)(rng); };
+    int menus = 0, holds = 0, shown = 0;
+    for (int run = 0; run < 2000; ++run) {
+        Session s;
+        const float y = in(-0.55f, -0.22f), z = in(-0.42f, -0.2f), half = in(0.05f, 0.13f), faces[2] = {in(-0.6f, 0.9f), in(-0.6f, 0.9f)};
+        // the hands come up to the radio open, and take the sticks one after the other
+        const double grips[2] = {0.3 + in(0, 0.5f), 0.3 + in(0, 0.5f)};
+        double lost[2] = {0, 0}, open[2] = {0, 0};
+        for (int f = 0; f < 90 * 12; ++f) {
+            Hand h[2];
+            const double now = f / 90.0;
+            const float sway = 0.015f * std::sin(float(now) * 2);
+            for (int i = 0; i < 2; ++i) {
+                h[i] = hand((i ? half : -half) + sway + in(-0.012f, 0.012f), y + sway + in(-0.01f, 0.01f), z + in(-0.01f, 0.01f), true, faces[i]);
+                if (now > 2 && in(0, 1) < 0.003f) lost[i] = now + in(0, 0.6f);
+                if (now > 2 && in(0, 1) < 0.003f) open[i] = now + in(0, 0.5f);
+                h[i].gap = now < grips[i] || now < open[i] ? 0.06f : in(0.012f, 0.038f);
+                if (now < lost[i]) h[i] = {};
+            }
+            s.frame(h[0], h[1]);
+        }
+        menus += s.menus, holds += s.holds > 0, shown += s.frames_shown > 0;
+    }
+    std::printf("pinch grip: 2000 flights, %d menus, %d holds of the screen, %d with a frame shown\n", menus, holds, shown);
+    // (the menu, once in some 2000: the left hand has its stick, the right is still on its way, and the tracking flickers.
+    // Ruling that out would rule out the gesture itself with the right hand anywhere near)
+    assert(menus <= 2 && holds == 0 && shown == 0);
+}
+
+// ... and the same pilot's gestures still work, the radio in the other hand.
+static void a_hand_off_the_radio_works() {
+    Session s;
+    const Hand r = hand(0.1f, -0.35f, -0.3f, true, 0.2f);
+    const auto run = [&](double sec, Hand l) { for (int i = 0; i < int(sec * 90); ++i) s.frame(l, r); };
+    run(2, hand(-0.1f, -0.35f, -0.3f, true, 0.2f));
+    run(0.1, hand(-0.1f, -0.25f, -0.33f, true, 0.5f));     // off the stick, the fingers still together
+    run(0.3, hand(-0.08f, -0.15f, -0.36f, true, 0.8f));
+    assert(s.menus == 0);
+    run(0.3, hand(-0.08f, -0.15f, -0.36f, false, 0.8f));
+    run(0.15, hand(-0.08f, -0.15f, -0.36f, true, 0.8f));
+    run(0.1, hand(-0.08f, -0.15f, -0.36f, false, 0.8f));
+    assert(s.menus == 1);
+    run(1, hand(-0.1f, -0.35f, -0.3f, true, 0.2f));
+    assert(s.menus == 1 && s.holds == 0);
+    // no radio: both hands up resize the screen, however near each other
+    Session q;
+    for (bool pinch : {false, true})
+        for (int i = 0; i < 40; ++i) q.frame(hand(-0.1f, -0.12f, -0.4f, pinch, 0), hand(0.1f, -0.12f, -0.4f, pinch, 0));
+    assert(q.grab_mode == ScreenGrab::Mode::Resize);
+}
+
 int main() {
     short_pinch_opens_the_menu();
     slid_to_a_side();
@@ -164,5 +250,7 @@ int main() {
     no_gap_between_the_gestures();
     hands_on_the_radio();
     hands_not_on_it();
+    a_pinch_grip_does_nothing();
+    a_hand_off_the_radio_works();
     std::puts("quest palm: ok");
 }
