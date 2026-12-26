@@ -33,6 +33,11 @@ class HeadsetPageTest {
         override fun onStatusAction() {}
         override fun onClose() {}
         override fun onCenter() { centered++ }
+        var checks = 0
+        override fun onCheckAdapter() { checks++ }
+        var adapter = AdapterCheck(Tone.LIVE, "Adapter ready", "TP-Link Archer T3U Plus, on a USB 3 link. Scan or pick a channel",
+            "TP-Link Archer T3U Plus (2357:0138): compatible", "Check again")
+        override val adapterCheck get() = adapter
         override val update get() = AppUpdate("Build 9 is available. You have build 8", "Update")
     }
 
@@ -75,7 +80,7 @@ class HeadsetPageTest {
     @Test fun sections() {
         val d = activity.resources.displayMetrics.density
         shoot("headset-menu", menu, (960 * d).roundToInt(), (600 * d).roundToInt())
-        for ((i, n) in listOf("screen", "eyes", "comfort", "control", "app").withIndex()) {
+        for ((i, n) in listOf("screen", "eyes", "comfort", "control", "adapter", "app").withIndex()) {
             page.show(i)
             shoot("headset-$n", page.page, (700 * d).roundToInt(), 0)
         }
@@ -177,6 +182,24 @@ class HeadsetPageTest {
         assertEquals(Headset.SIZE_MAX, s.screenDeg, 0f)
         named(text(R.string.horizontal_offset) + " +").performClick()   // to the right: the settings have + to the left
         assertEquals(-0.5, Math.toDegrees(s.screenYaw.toDouble()), 1e-3)
+    }
+
+    @Test fun adapterFollowsWhatIsPluggedIn() {
+        page.show(4)
+        fun says(words: String) = all().any { it is android.widget.TextView && it.text.toString() == words }
+        assertEquals(true, says("Adapter ready"))
+        heard.adapter = AdapterCheck(Tone.WARN, "Not a compatible adapter", "Another chip", "USB disk (1234:5678): not compatible", "Check again")
+        menu.render(MenuState())
+        assertEquals(true, says("Not a compatible adapter"))
+        assertEquals(true, says("USB disk (1234:5678): not compatible"))
+        val b = all().filterIsInstance<PillButton>().single()
+        b.performClick()
+        assertEquals(1, heard.checks)
+        assertEquals(text(R.string.adapter_checking), b.text.toString())
+        assertEquals(false, b.isEnabled)
+        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(1))
+        assertEquals("Check again", b.text.toString())
+        assertEquals(true, b.isEnabled)
     }
 
     @Test fun presetsKeepWhatWasSetByHand() {

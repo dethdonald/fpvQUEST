@@ -149,7 +149,37 @@
     <string name="hs_align">Eyes</string>
     <string name="hs_comfort">Comfort</string>
     <string name="hs_control">Control</string>
+    <string name="hs_adapter">Adapter</string>
     <string name="hs_app">App</string>
+    <!-- the Adapter section; %1$s is an adapter's name -->
+    <string name="adapter_ready">Adapter ready</string>
+    <string name="adapter_ready_detail">%1$s, on a USB 3 link. Scan or pick a channel</string>
+    <string name="adapter_starting">Starting the adapter</string>
+    <string name="adapter_starting_detail">%1$s works with this app. Give it a few seconds</string>
+    <string name="adapter_allow">Allow USB access</string>
+    <string name="adapter_allow_detail">%1$s works with this app. Accept the headset\'s USB message. No message? Unplug the adapter and plug it back in</string>
+    <string name="adapter_denied">USB access is off</string>
+    <string name="adapter_denied_detail">%1$s works with this app, but it needs your permission</string>
+    <string name="adapter_usb2">Right adapter, slow link</string>
+    <string name="adapter_usb2_detail">%1$s is on USB 2, and video needs USB 3. Plug it in again with a USB 3 adapter or cable, and no hub</string>
+    <string name="adapter_trouble">Right adapter, not running</string>
+    <string name="adapter_trouble_detail">%1$s works with this app. %2$s</string>
+    <string name="adapter_none">No adapter found</string>
+    <string name="adapter_none_detail">Nothing on the USB-C port. Push the plug all the way in, or try another USB-A to USB-C adapter</string>
+    <string name="adapter_wrong">Not a compatible adapter</string>
+    <string name="adapter_wrong_detail">This app needs a Wi-Fi adapter with the RTL8812BU chip, under an ID it knows</string>
+    <string name="adapter_disk_detail">It shows up as a driver disk, not as Wi-Fi, and the app can\'t switch it over</string>
+    <string name="adapter_unnamed">The adapter</string>
+    <string name="adapter_unknown">Unnamed device</string>
+    <string name="adapter_plugged">Plugged in now</string>
+    <string name="adapter_nothing">Nothing</string>
+    <!-- %1$s: the device's name; %2$s: its USB ID, as 2357:0138 -->
+    <string name="adapter_line_yes">%1$s (%2$s): compatible</string>
+    <string name="adapter_line_no">%1$s (%2$s): not compatible</string>
+    <string name="adapter_works">Works with</string>
+    <string name="adapter_works_detail">Other brands work if they use Realtek\'s own ID, 0bda:b812</string>
+    <string name="adapter_again">Check again</string>
+    <string name="adapter_checking">Checking</string>
     <string name="hs_preset">Preset</string>
     <string name="hs_preset_detail">Bigger is not always more comfortable. Your own changes are kept under Custom</string>
     <string name="hs_traditional">Traditional</string>

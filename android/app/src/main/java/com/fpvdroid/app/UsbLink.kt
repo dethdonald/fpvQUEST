@@ -178,7 +178,10 @@ class UsbLink(context: Context, private val engine: Engine, private val events: 
     }
 
     // ---------------------------------------------------------------------------------------- connecting
-    private fun ours(d: UsbDevice) = (d.vendorId to d.productId) in adapters
+    /** [d] is an adapter the app opens. */
+    fun ours(d: UsbDevice) = (d.vendorId to d.productId) in adapters
+    /** Everything plugged in, the app's or not. */
+    fun devices(): List<UsbDevice> = usb.deviceList.values.toList()
     /** The adapter as Android lists it now, if one is plugged in: what is there, whatever a broadcast said. */
     private fun plugged(): UsbDevice? = usb.deviceList.values.firstOrNull { ours(it) }
 

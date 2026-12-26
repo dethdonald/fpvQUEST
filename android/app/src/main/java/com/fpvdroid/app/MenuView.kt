@@ -133,6 +133,10 @@ class MenuView(ctx: Context, private val s: Settings, private val on: Listener) 
         val update: AppUpdate? get() = null
         /** ... its button was pressed. */
         fun onUpdate() {}
+        /** What the headset's Adapter section says of what is plugged in, looked up afresh; null: nothing to say yet. */
+        val adapterCheck: AdapterCheck? get() = null
+        /** ... its button was pressed: look again, and try again where something went wrong. */
+        fun onCheckAdapter() {}
         /** The headset can curve the screen. */
         val canCurve: Boolean get() = true
         /** The headset's screen straight ahead again. */

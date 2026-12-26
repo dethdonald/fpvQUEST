@@ -84,7 +84,7 @@ it and that hand works again. Holding Quest's own recenter centers this screen t
 **Updates:** the app looks for a newer build here as it starts. **View > App > App update** downloads and installs it; the
 headset asks you to confirm, and the first time to allow installs from this app.
 
-The **View** tab has five sections, and every change shows on the picture at once:
+The **View** tab has six sections, and every change shows on the picture at once:
 
 - **Screen:** presets (Traditional, Immersive, Compact, and your own as Custom), aspect, scaling, size, distance, place,
   curve, width and height.
@@ -94,6 +94,8 @@ The **View** tab has five sections, and every change shows on the picture at onc
 - **Control:** whether the screen moves with your head (for flying) or stays in the room, centering it, hands,
   **Passthrough**, and **Simple 3D**, an effect that brings the ground nearer and moves the sky back. It guesses by height
   in the picture alone, so it looks right over open ground and wrong indoors or in a steep bank. It adds no delay.
+- **Adapter:** whether a Wi-Fi adapter the app can use is plugged in, what else is on the USB port, and what to do if it is
+  not working.
 - **App:** updates.
 
 What is planned: [docs/vr-plan.md](docs/vr-plan.md).

@@ -549,6 +549,14 @@ open class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
 
     override fun onStatusAction() = link.retryNow()
 
+    override val adapterCheck: AdapterCheck? get() = if (::link.isInitialized) AdapterCheck.of(this, link) else null
+
+    override fun onCheckAdapter() {
+        // (a link that is USB 2 for good is not brought back by asking again: StatusWords.link)
+        if (!(link.state == UsbLink.State.USB2 && link.switchSpent)) link.retryNow()
+        refresh()
+    }
+
     override fun onClose() = closeMenu()
 
     // ---------------------------------------------------------------------------------------- UsbLink.Events

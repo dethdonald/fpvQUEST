@@ -5,6 +5,7 @@ import android.content.Context
 import android.view.Gravity
 import android.view.View
 import android.widget.LinearLayout
+import android.widget.TextView
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -52,7 +53,7 @@ class HeadsetPage(internal val page: LinearLayout, private val s: Settings, priv
                   private val reshaped: () -> Unit) {
     private enum class Section(val label: Int) {
         SCREEN(R.string.hs_screen), ALIGN(R.string.hs_align), COMFORT(R.string.hs_comfort), CONTROL(R.string.hs_control),
-        APP(R.string.hs_app)
+        ADAPTER(R.string.hs_adapter), APP(R.string.hs_app)
     }
 
     private val ctx = page.context
@@ -62,6 +63,10 @@ class HeadsetPage(internal val page: LinearLayout, private val s: Settings, priv
     private var presets: Segmented? = null
     private var updateRow: SettingRow? = null
     private var updateButton: PillButton? = null
+    private var adapterRow: SettingRow? = null
+    private var adapterButton: PillButton? = null
+    private var pluggedRow: SettingRow? = null
+    private var looking = false   // the Adapter section's button has just been pressed
 
     init {
         page.addView(tabs, LinearLayout.LayoutParams(-1, page.dpi(48f)).apply { bottomMargin = page.dpi(8f) })
@@ -72,8 +77,9 @@ class HeadsetPage(internal val page: LinearLayout, private val s: Settings, priv
     private fun str(id: Int) = ctx.getString(id)
     private fun str(id: Int, vararg args: Any) = ctx.getString(id, *args)
 
-    /** What the app says of its own updates, as it changes. */
+    /** What the app says of the adapter and of its own updates, as it changes. */
     fun render() {
+        adapterRow?.let(::showAdapter)
         val u = on.update ?: return
         updateRow?.detailView?.text = u.words
         updateButton?.let {
@@ -98,11 +104,15 @@ class HeadsetPage(internal val page: LinearLayout, private val s: Settings, priv
         presets = null
         updateRow = null
         updateButton = null
+        adapterRow = null
+        adapterButton = null
+        pluggedRow = null
         when (section) {
             Section.SCREEN -> screen()
             Section.ALIGN -> align()
             Section.COMFORT -> comfort()
             Section.CONTROL -> control()
+            Section.ADAPTER -> adapter()
             Section.APP -> app()
         }
         render()
@@ -250,6 +260,42 @@ class HeadsetPage(internal val page: LinearLayout, private val s: Settings, priv
         row(R.string.hs_buttons, str(R.string.hs_buttons_detail), View(ctx).apply { layoutParams = LinearLayout.LayoutParams(0, 0) })
     }
 
+    private fun adapter() {
+        val b = PillButton(ctx, "").apply {
+            setOnClickListener {
+                // what it finds may be what it said already: a moment of Checking shows that it looked
+                looking = true
+                on.onCheckAdapter()
+                render()
+                page.postDelayed({
+                    looking = false
+                    render()
+                }, LOOKING_MS)
+            }
+        }
+        fun words(title: Int, words: String) = row(title, words, View(ctx).apply { layoutParams = LinearLayout.LayoutParams(0, 0) })
+        adapterButton = b
+        adapterRow = row(R.string.adapter_none, " ", b)
+        pluggedRow = words(R.string.adapter_plugged, " ")
+        words(R.string.adapter_works, AdapterCheck.NAMES.values.joinToString("\n") + "\n" + str(R.string.adapter_works_detail))
+    }
+
+    private fun showAdapter(row: SettingRow) {
+        val c = on.adapterCheck ?: return
+        fun put(v: TextView?, words: String) { if (v != null && v.text.toString() != words) v.text = words }
+        put(row.titleView, c.title)
+        put(row.detailView, c.words)
+        row.titleView.setTextColor(when (c.tone) {
+            Tone.LIVE -> Skin.ACCENT
+            Tone.WARN -> Skin.WARN
+            Tone.ERROR -> Skin.ERROR
+            Tone.IDLE, Tone.BUSY -> Skin.TEXT
+        })
+        put(pluggedRow?.detailView, c.plugged)
+        put(adapterButton, if (looking) str(R.string.adapter_checking) else c.button)
+        adapterButton?.let { if (it.isEnabled == looking) it.isEnabled = !looking }
+    }
+
     private fun app() {
         val b = PillButton(ctx, "").apply { setOnClickListener { on.onUpdate() } }
         updateButton = b
@@ -257,6 +303,7 @@ class HeadsetPage(internal val page: LinearLayout, private val s: Settings, priv
     }
 
     companion object {
+        private const val LOOKING_MS = 700L
         /** Easy on the eyes: less light, softer, the corners dimmed. */
         val EASY = Look(brightness = 0.75f, contrast = 0.95f, black = 0.01f, vignette = 0.35f)
     }

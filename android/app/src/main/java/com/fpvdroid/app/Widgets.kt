@@ -760,7 +760,7 @@ class FoundChip(
 /** A setting: what it is called and what it does on the left, its control on the right. */
 @SuppressLint("ViewConstructor")
 class SettingRow(ctx: Context, title: String, detail: String, val control: View) : LinearLayout(ctx) {
-    private val titleView = label(ctx, title, 15f, Skin.TEXT, medium = true)
+    val titleView = label(ctx, title, 15f, Skin.TEXT, medium = true)
     val detailView = label(ctx, detail, 12.5f, Skin.TEXT_2).apply { setLineSpacing(dp(2f), 1f) }
 
     init {
