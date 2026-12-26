@@ -277,7 +277,8 @@ class HeadsetPage(internal val page: LinearLayout, private val s: Settings, priv
         adapterButton = b
         adapterRow = row(R.string.adapter_none, " ", b)
         pluggedRow = words(R.string.adapter_plugged, " ")
-        words(R.string.adapter_works, AdapterCheck.NAMES.values.joinToString("\n") + "\n" + str(R.string.adapter_works_detail))
+        words(R.string.adapter_works, AdapterCheck.NAMES.entries.joinToString("\n") { (ids, name) ->
+            if (ids == AdapterCheck.UNTESTED) str(R.string.adapter_untested, name) else name } + "\n" + str(R.string.adapter_works_detail))
     }
 
     private fun showAdapter(row: SettingRow) {
