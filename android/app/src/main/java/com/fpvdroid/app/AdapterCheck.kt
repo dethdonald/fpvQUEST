@@ -17,6 +17,8 @@ data class AdapterCheck(val tone: Tone, val title: String, val words: String, va
             (0x2357 to 0x0138) to "TP-Link Archer T3U Plus",
             (0x0bda to 0xb812) to "Realtek RTL8812BU",
         )
+        /** The one nobody has tried yet (device_filter.xml). */
+        val UNTESTED = 0x2357 to 0x0116
         /** Some Realtek adapters first show up as a small disk with their Windows driver on it. */
         private val DRIVER_DISK = 0x0bda to 0x1a2b
         private const val NAME_MAX = 40

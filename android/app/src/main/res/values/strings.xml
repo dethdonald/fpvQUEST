@@ -178,6 +178,7 @@
     <string name="adapter_line_no">%1$s (%2$s): not compatible</string>
     <string name="adapter_works">Works with</string>
     <string name="adapter_works_detail">Other brands work if they use Realtek\'s own ID, 0bda:b812</string>
+    <string name="adapter_untested">%1$s (not tested yet)</string>
     <string name="adapter_again">Check again</string>
     <string name="adapter_checking">Checking</string>
     <string name="hs_preset">Preset</string>
