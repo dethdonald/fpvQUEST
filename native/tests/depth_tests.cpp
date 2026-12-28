@@ -174,6 +174,14 @@ int main() {
   check(alpha(wide_cut, int(kEye * 0.09), 500) == 0 && alpha(wide_cut, mid, int(kH * 0.09)) == 0 && alpha(wide_cut, mid, int(kH * 0.11)) == 255, "cropped: masked at the window");
   const auto vig = with([](auto &v) { v.look.vignette = 1; });
   check(at(vig, mid, 540) == at(plain, mid, 540) && at(vig, left + 20, 20) < 4 && alpha(vig, left + 20, 20) == 255, "the corners darkened, not cleared");
+  const auto soft = with([](auto &v) { v.look.blur = 0.2f; });   // of the shorter side: 0.2 of the height, at every edge
+  for (int e : {0, 1}) {
+    const auto a = [&](double in) { return int(alpha(soft, e * kEye + left + int(in * kH), 540)); };
+    check(a(0.002) < 3 && a(0.05) > a(0.03) && std::abs(a(0.1) - 128) < 6 && a(0.15) < a(0.19) && a(0.21) == 255, "the sides fade out");
+    check(std::abs(int(alpha(soft, e * kEye + mid, int(kH * 0.1))) - 128) < 6 && alpha(soft, e * kEye + mid, int(kH * 0.21)) == 255, "... and the top");
+  }
+  check(std::abs(at(soft, mid, 108) * 2 - at(plain, mid, 108)) <= 6, "premultiplied: half there is half the light");
+  check(at(soft, mid, 540) == at(plain, mid, 540), "the middle as it was");
   // the patterns: the same grid in both eyes; the cross in halves, neither eye's half in the other
   const auto grid = with([](auto &v) { v.pattern = kp::Pattern::Grid; });
   bool same = true;

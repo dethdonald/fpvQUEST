@@ -12,6 +12,9 @@ object QuestXr {
                                      yaw: Float, pitch: Float, curve: Float, wide: Float, high: Float, eyes: FloatArray)
     /** The screen straight ahead again: the scene says where it is then (QuestActivity.onXrGrab). */
     @JvmStatic external fun center()
+    /** Where the settings at hand are on the screen (0..1), and that they were closed (QuestActivity.onXrPanel). */
+    @JvmStatic external fun setPanel(left: Float, top: Float, right: Float, bottom: Float)
+    @JvmStatic external fun closePanel()
     /** The picture's rate (0: not known): the headset's refresh follows it. */
     @JvmStatic external fun followVideo(fps: Int)
     /** Known once the scene is made (onXrSurfaces). */

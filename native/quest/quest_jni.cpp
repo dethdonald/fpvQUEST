@@ -53,6 +53,14 @@ void tell_cue(JNIEnv* env, const quest::HandCue& cue) {
     env->DeleteLocalRef(c);
 }
 
+void tell_panel(JNIEnv* env, quest::PanelHand::State state, float u, float v) {
+    jclass c = env->GetObjectClass(g_activity);
+    jmethodID m = env->GetMethodID(c, "onXrPanel", "(IFF)V");
+    if (m) env->CallVoidMethod(g_activity, m, jint(state), u, v);
+    if (env->ExceptionCheck()) { env->ExceptionDescribe(); env->ExceptionClear(); }
+    env->DeleteLocalRef(c);
+}
+
 void run() {
     JNIEnv* env = nullptr;
     if (g_vm->AttachCurrentThread(&env, nullptr) != JNI_OK) return;
@@ -80,6 +88,9 @@ void run() {
                 quest::ScreenGrab::Mode mode;
                 quest::Placement at;
                 if (screen.take_grab(mode, at)) tell_grab(env, mode, at);
+                quest::PanelHand::State panel;
+                float u, v;
+                if (screen.take_panel(panel, u, v)) tell_panel(env, panel, u, v);
             }
             std::lock_guard<std::mutex> l(g_m);
             g_screen = nullptr;
@@ -125,6 +136,16 @@ JNIEXPORT void JNICALL Java_com_fpvdroid_app_QuestXr_setView(JNIEnv* env, jclass
 JNIEXPORT void JNICALL Java_com_fpvdroid_app_QuestXr_center(JNIEnv*, jclass) {
     std::lock_guard<std::mutex> l(g_m);
     if (g_screen) g_screen->center();
+}
+
+JNIEXPORT void JNICALL Java_com_fpvdroid_app_QuestXr_setPanel(JNIEnv*, jclass, jfloat left, jfloat top, jfloat right, jfloat bottom) {
+    std::lock_guard<std::mutex> l(g_m);
+    if (g_screen) g_screen->set_panel({left, top, right, bottom});
+}
+
+JNIEXPORT void JNICALL Java_com_fpvdroid_app_QuestXr_closePanel(JNIEnv*, jclass) {
+    std::lock_guard<std::mutex> l(g_m);
+    if (g_screen) g_screen->close_panel();
 }
 
 JNIEXPORT void JNICALL Java_com_fpvdroid_app_QuestXr_followVideo(JNIEnv*, jclass, jint fps) {

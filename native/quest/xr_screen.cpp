@@ -25,6 +25,7 @@
 #include "quest/hand_draw.hpp"
 #include "quest/menu_gesture.hpp"
 #include "quest/palm_menu.hpp"
+#include "quest/panel_hand.hpp"
 #include "quest/radio_hold.hpp"
 #include "quest/refresh_rate.hpp"
 #include "quest/screen_grab.hpp"
@@ -104,6 +105,16 @@ struct XrScreen::Impl {
     double bare_t = -1;                            // when a bare hand was last seen
     XrPath touch = XR_NULL_PATH, side[2] = {XR_NULL_PATH, XR_NULL_PATH};
     std::atomic<bool> controllers{false};
+    // The app's settings at hand (panel_hand.hpp), and the screen as the last frame showed it.
+    PanelHand panel;
+    PanelHand::Rect panel_on;                      // (view_m's)
+    std::atomic<bool> panel_closed{false};
+    ShownScreen shown;
+    bool shown_in_room = false;
+    PanelHand::State panel_state = PanelHand::State::Off;
+    float panel_u = 0, panel_v = 0;
+    double panel_t = 0;
+    bool tell_panel = false;
     // The hands as they are drawn over it all (LOCAL space): a swapchain of our own, both eyes side by side, made when
     // there is first a hand to show.
     HandLook looks[2];
@@ -413,6 +424,18 @@ bool XrScreen::take_cue(HandCue& cue) {
     return true;
 }
 
+void XrScreen::set_panel(PanelHand::Rect on) {
+    std::lock_guard<std::mutex> l(d_->view_m);
+    d_->panel_on = on;
+}
+void XrScreen::close_panel() { d_->panel_closed = true; }
+bool XrScreen::take_panel(PanelHand::State& state, float& u, float& v) {
+    if (!d_->tell_panel) return false;
+    d_->tell_panel = false;
+    state = d_->panel_state, u = d_->panel_u, v = d_->panel_v;
+    return true;
+}
+
 bool XrScreen::controllers_held() const { return d_->controllers; }
 bool XrScreen::take_record() { return d_->record_request.exchange(false); }
 bool XrScreen::take_menu() { return d_->menu_request.exchange(false); }
@@ -550,6 +573,38 @@ void XrScreen::Impl::hand_frame(XrTime t, View& v) {
         LOG("xr: palm menu: %s", done == PalmMenu::Choice::Menu ? "menu" : done == PalmMenu::Choice::Record ? "record" : "center");
     }
     if (palm.busy()) bar(hands[0]);
+    // the settings at hand: a hand at them does not hold the screen
+    PanelHand::Rect on;
+    {
+        std::lock_guard<std::mutex> l(view_m);
+        on = panel_on;
+    }
+    if (panel_closed.exchange(false)) panel.close();
+    PanelHand::Hand at_panel[2];
+    for (int i = 0; i < 2; ++i) {
+        // (a palm turned to the eyes is the palm's menu's, or Horizon's)
+        if (!hands[i].valid || (hands[i].to_eyes >= ScreenGrab::kPalmAway && !panel.has(i))) continue;
+        const pt::V3 a = in[i].thumb_tip, b = in[i].index_tip;
+        pt::V3 eyes, past{(a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2};
+        if (shown_in_room) {
+            eyes = v3(head.pose.position);
+            past = pt::rotate(q4(head.pose.orientation), past);
+            past = {past.x + eyes.x, past.y + eyes.y, past.z + eyes.z};
+        }
+        at_panel[i].free = true;
+        at_panel[i].gap = hands[i].gap;
+        at_panel[i].meets = pointed_at(shown, eyes, past, at_panel[i].u, at_panel[i].v);
+    }
+    panel.update(at_panel, on, held != ScreenGrab::Mode::None, radio.held() || state != XR_SESSION_STATE_FOCUSED || !v.hands, now);
+    if (held == ScreenGrab::Mode::None)
+        for (int i = 0; i < 2; ++i)
+            if (panel.has(i)) bar(hands[i]);
+    const bool moved_on = panel.state() >= PanelHand::State::Over && now - panel_t >= 1 / 30. &&
+                          std::fabs(panel.u() - panel_u) + std::fabs(panel.v() - panel_v) > 0.001f;
+    if (panel.state() != panel_state || moved_on) {
+        panel_state = panel.state(), panel_u = panel.u(), panel_v = panel.v(), panel_t = now;
+        tell_panel = true;
+    }
     const ScreenGrab::Mode was = held;
     held = grab.update(hands, v.pinned, v.hands, now, v.at);
     if (held != was) LOG("xr: screen %s", held == ScreenGrab::Mode::Move ? "held" : held == ScreenGrab::Mode::Resize ? "held by both hands" : "let go");
@@ -748,6 +803,8 @@ bool XrScreen::frame() {
                                                : spot(v.at.yaw, v.at.pitch, v.at.distance_m);
     const float width = screen_width(v.at.size_deg, v.at.distance_m) * v.wide;
     const float height = width / v.wide * v.high * kEyeH / kEyeW;
+    d.shown = {s, width, height, d.curve_available && v.curve >= kFlat ? bend(v.curve, width, v.at.distance_m).radius : 0};
+    d.shown_in_room = space == d.local && d.local;
     // A producer's surface holds its rows top down; the compositor reads them bottom up.
     XrCompositionLayerImageLayoutFB flip{XR_TYPE_COMPOSITION_LAYER_IMAGE_LAYOUT_FB};
     flip.flags = XR_COMPOSITION_LAYER_IMAGE_LAYOUT_VERTICAL_FLIP_BIT_FB;

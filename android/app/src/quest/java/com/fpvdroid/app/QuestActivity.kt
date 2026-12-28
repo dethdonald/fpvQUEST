@@ -36,6 +36,7 @@ class QuestActivity : MainActivity() {
     private var updater: Updater? = null
     private var fps = 0
     private lateinit var cues: HandCues       // over the picture: what the hands are at
+    private lateinit var quick: QuickPanel   // ... and the settings at hand
     private var recording: RecordState = RecordState.Off
     private var inFront = false              // no window is opened while the scene is not in front
     private var greeted = false              // the menu has been opened by itself, once
@@ -103,6 +104,7 @@ class QuestActivity : MainActivity() {
         settings.learnedRow = 0
         settings.learnedMove = 0
         settings.learnedSize = 0
+        settings.learnedPanel = 0
         settings.learnedButtons = 0
         closeMenu()
     }
@@ -161,9 +163,15 @@ class QuestActivity : MainActivity() {
                 .createVirtualDisplay("fpvdroid-overlay", OVERLAY_W, OVERLAY_H, OVERLAY_DPI, over, 0)
             display = vd
             cues = HandCues(this, settings).apply { record = recording }
+            quick = QuickPanel(this, settings, QuestXr.curveAvailable(), QuestXr.passthroughAvailable(), HandCues.clicks(this),
+                onChange = ::onView, onDone = QuestXr::closePanel)
+            quick.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+                quick.place()?.let { QuestXr.setPanel(it[0], it[1], it[2], it[3]) }
+            }
             val clear = FrameLayout(this).apply {
                 setBackgroundColor(Color.TRANSPARENT)
                 addView(flightMenu, FrameLayout.LayoutParams(-1, -1))
+                addView(quick, FrameLayout.LayoutParams(-1, -1))
                 addView(cues, FrameLayout.LayoutParams(-1, -1))
             }
             presentation = Presentation(this, vd.display).apply {
@@ -206,6 +214,16 @@ class QuestActivity : MainActivity() {
             if (isDestroyed || !::cues.isInitialized) return@post
             if (done != PalmChoice.NOTHING.ordinal) cues.chosen(PalmChoice.entries[done])
             cues.hands(Palm.entries[palm], PalmChoice.entries[choice], near)
+        }
+    }
+
+    /** The settings at hand come or go, or a hand is at them (panel_hand.hpp's State), pointing at [u], [v] of the screen. */
+    @Suppress("unused")
+    fun onXrPanel(state: Int, u: Float, v: Float) {
+        main.post {
+            if (isDestroyed || !::quick.isInitialized) return@post
+            quick.hand(PanelHand.entries[state], u, v)
+            cues.panel = if (quick.up) quick.reach else 0
         }
     }
 

@@ -13,6 +13,7 @@
 
 #include <memory>
 
+#include "quest/panel_hand.hpp"
 #include "quest/screen_grab.hpp"
 
 namespace kp { class EyeShare; }
@@ -67,6 +68,11 @@ class XrScreen {
     bool take_grab(ScreenGrab::Mode& mode, Placement& at);
     // What the hands are at has changed.
     bool take_cue(HandCue& cue);
+    // Where the app's settings at hand are on the screen (empty: none), and that they were closed; from any thread.
+    void set_panel(PanelHand::Rect on);
+    void close_panel();
+    // A hand at them, where it points, or that they come or go: true at each change, and about 30 times a second as it moves.
+    bool take_panel(PanelHand::State& state, float& u, float& v);
     // Quest controllers are in hand, and no bare hand has been seen for a while; from any thread.
     bool controllers_held() const;
     // The right controller's A button: true once per press.

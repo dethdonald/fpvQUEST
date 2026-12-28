@@ -70,7 +70,7 @@ uniform float u_radius;   // its corners' radius, pixels
 uniform float u_depth;    // the simple 3D (ViewOpts::depth), + for the left eye, - for the right
 uniform int u_look;       // the four below say something (Look): 0, the picture as it came
 uniform vec4 u_tone;      // brightness, contrast, black, 1 / gamma
-uniform vec3 u_edge;      // saturation, mask, vignette
+uniform vec4 u_edge;      // saturation, mask, vignette, blur
 uniform vec4 u_shown;     // the part of the picture inside its window, in its own 0..1
 #ifdef LAYERED
 uniform sampler2D u_layer;  // of the picture's size, each pixel clear (0, 0, 0, 0) or opaque
@@ -130,6 +130,10 @@ void main() {
     vec2 size = u_shown.zw - u_shown.xy, at = (v_uv - u_shown.xy) / size;
     vec2 in_px = (min(at, 1.0 - at) - u_edge.y) * size / max(fwidth(v_uv), vec2(1e-6));
     vec2 kept = u_edge.y > 0.0 ? clamp(in_px + 0.5, 0.0, 1.0) : vec2(1.0);
+    if (u_edge.w > 0.0) {   // clear at the very edge, whole that far in
+      vec2 px = size / max(fwidth(v_uv), vec2(1e-6));
+      kept = smoothstep(0.0, 1.0, clamp(in_px / max(u_edge.w * min(px.x, px.y), 1.0), 0.0, 1.0));
+    }
     c *= kept.x * kept.y;
     c.rgb *= u_tone.x * (1.0 - u_edge.z * smoothstep(0.45, 1.0, length(at * 2.0 - 1.0) * 0.7071));
   }
@@ -309,7 +313,8 @@ void VideoRenderer::quad(const Program &p, const Place &at, unsigned tex, int te
   if (look) {
     glUniform4f(p.tone, std::clamp(k.brightness, 0.f, 1.f), std::clamp(k.contrast, 0.f, 3.f), std::clamp(k.black, -0.5f, 0.5f),
                 1 / std::clamp(k.gamma, 0.2f, 5.f));
-    glUniform3f(p.edge, std::clamp(k.saturation, 0.f, 3.f), std::clamp(k.mask, 0.f, 0.4f), std::clamp(k.vignette, 0.f, 1.f));
+    glUniform4f(p.edge, std::clamp(k.saturation, 0.f, 3.f), std::clamp(k.mask, 0.f, 0.4f), std::clamp(k.vignette, 0.f, 1.f),
+                std::clamp(k.blur, 0.f, 0.5f));
     glUniform4fv(p.shown, 1, at.shown);
   }
   glBindTexture(GL_TEXTURE_2D, tex);

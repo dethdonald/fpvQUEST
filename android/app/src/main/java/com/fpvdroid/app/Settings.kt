@@ -136,10 +136,11 @@ class Settings(private val prefs: SharedPreferences, /** The app is on a headset
     var lookColor by pref("vr_color", 1f)
     var edgeMask by pref("vr_mask", 0f)
     var vignette by pref("vr_vignette", 0f)
+    var edgeBlur by pref("vr_edge_blur", 0f)                 // the edges fade out over this much of its shorter side
     /** The test pattern on show: for as long as the menu is open. */
     var pattern = TestPattern.NONE
     var look: Look
-        get() = Look(lookBrightness, lookContrast, lookBlack, lookGamma, lookColor, edgeMask, vignette)
+        get() = Look(lookBrightness, lookContrast, lookBlack, lookGamma, lookColor, edgeMask, vignette, edgeBlur)
         set(v) {
             lookBrightness = v.brightness
             lookContrast = v.contrast
@@ -148,6 +149,7 @@ class Settings(private val prefs: SharedPreferences, /** The app is on a headset
             lookColor = v.color
             edgeMask = v.mask
             vignette = v.vignette
+            edgeBlur = v.blur
         }
     var hands by pref("vr_hands", true)                      // the hands can move and resize it
     var showHands by pref("vr_show_hands", true)             // the hands drawn over the picture
@@ -156,6 +158,7 @@ class Settings(private val prefs: SharedPreferences, /** The app is on a headset
     var learnedRow by pref("vr_learned_row", 0)
     var learnedMove by pref("vr_learned_move", 0)
     var learnedSize by pref("vr_learned_size", 0)
+    var learnedPanel by pref("vr_learned_panel", 0)
     var learnedButtons by pref("vr_learned_buttons", 0)
     var depth3d by pref("vr_3d", false)                      // the simple 3D
     var depthAmount by pref("vr_3d_amount", 0.5f)            // ... how much of it, 0..1

@@ -75,6 +75,9 @@ The Quest build shows the picture on a screen in front of you, with the same rad
 - **Move the screen:** raise a hand to about eye level, pinch and hold. Push it away or pull it nearer; near the middle it
   snaps straight.
 - **Resize it:** the same with both hands, then pull them apart or together.
+- **Adjust it:** a row of settings comes up low on the screen when you take hold of it, and stays for 7 seconds after your
+  last touch: passthrough, curve, edge blur, dark corners, brightness, contrast and color. Cover one with your fingertips,
+  pinch and slide sideways. **Done**, or your hands on the radio, puts it away.
 
 You see your hands over the picture, see-through: thumb and finger turn green as they pinch, and a hand whose gestures are
 ignored because it is on your radio is faint. **View > Control > Show my hands** turns them off.
@@ -93,7 +96,7 @@ The **View** tab has six sections, and every change shows on the picture at once
   curve, width and height.
 - **Eyes:** two test patterns, and each eye's place and size. Set the headset's own lens wheel first: these move the
   pictures, not the lenses.
-- **Comfort:** brightness, contrast, black level, gamma, color, an edge mask and darker corners.
+- **Comfort:** brightness, contrast, black level, gamma, color, an edge mask, edge blur and darker corners.
 - **Control:** whether the screen moves with your head (for flying) or stays in the room, centering it, hands,
   **Passthrough**, and **Simple 3D**, an effect that brings the ground nearer and moves the sky back. It guesses by height
   in the picture alone, so it looks right over open ground and wrong indoors or in a steep bank. It adds no delay.

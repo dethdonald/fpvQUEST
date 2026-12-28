@@ -309,11 +309,11 @@ JNIEXPORT void JNICALL Java_com_fpvdroid_app_Native_setView(JNIEnv *env, jclass,
   v.stereo = stereo || headset;  // the headset's layer holds both eyes' pictures, side by side
   v.see_through = headset;
   v.depth = headset && depth > 0 ? std::min(depth, 0.05f) : 0.f;
-  // Native.kt: brightness, contrast, black, gamma, saturation, mask, vignette, pattern
-  if (float k[8]; headset && look && env->GetArrayLength(look) == 8) {
-    env->GetFloatArrayRegion(look, 0, 8, k);
-    v.look = {k[0], k[1], k[2], k[3], k[4], k[5], k[6]};
-    v.pattern = k[7] == 1 ? Pattern::Grid : k[7] == 2 ? Pattern::Eyes : Pattern::None;
+  // Native.kt: brightness, contrast, black, gamma, saturation, mask, vignette, blur, pattern
+  if (float k[9]; headset && look && env->GetArrayLength(look) == 9) {
+    env->GetFloatArrayRegion(look, 0, 9, k);
+    v.look = {k[0], k[1], k[2], k[3], k[4], k[5], k[6], k[7]};
+    v.pattern = k[8] == 1 ? Pattern::Grid : k[8] == 2 ? Pattern::Eyes : Pattern::None;
   }
   v.eye_shift = std::clamp(eye_shift, -0.25f, 0.25f);
   v.offset_x = std::clamp(offset_x, -0.5f, 0.5f);

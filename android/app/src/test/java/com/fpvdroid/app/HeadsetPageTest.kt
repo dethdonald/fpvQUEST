@@ -172,6 +172,81 @@ class HeadsetPageTest {
         assertEquals(text(R.string.hand_tips_buttons), words())
     }
 
+    /** The settings at hand: a pinch slides one from where it is, a switch turns as it is let go, and all of it is seen. */
+    @Test @Config(sdk = [35], qualifiers = "w960dp-h540dp-land-320dpi")
+    fun quickPanel() {
+        var changes = 0
+        var done = 0
+        val q = QuickPanel(activity, s, canCurve = true, canPassthrough = true, click = {}, onChange = { changes++ }, onDone = { done++ })
+        val c = HandCues(activity, s) {}
+        val both = android.widget.FrameLayout(activity).apply { addView(q); addView(c) }
+        val field = { on: Canvas -> on.drawColor(0xff5f86a0.toInt()) }
+        fun lay() {
+            both.measure(View.MeasureSpec.makeMeasureSpec(1920, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY))
+            both.layout(0, 0, 1920, 1080)
+        }
+        lay()
+        val at = q.place()!!
+        assertEquals(true, at[0] > 0 && at[1] > 0.6f && at[2] < 1 && at[3] < 1)
+        fun middle(title: Int): Pair<Float, Float> {
+            val t = all(q).first { it.contentDescription == text(title) }
+            var x = t.width / 2f
+            var y = t.height / 2f
+            var v: View = t
+            while (v !== q) { x += v.left; y += v.top; v = v.parent as View }
+            return x / 1920 to y / 1080
+        }
+        assertEquals(false, q.up)
+        q.hand(PanelHand.UP, 0f, 0f)
+        c.panel = q.reach
+        assertEquals(true, q.up)
+        // a pinch alone changes nothing; slid, the slider goes with it, and no further than its end
+        val (x, y) = middle(R.string.quick_curve)
+        q.hand(PanelHand.OVER, x, y)
+        q.hand(PanelHand.PRESSED, x, y)
+        q.hand(PanelHand.PRESSED, x + 0.004f, y)
+        assertEquals(0f, s.curve, 0f)
+        assertEquals(0, changes)
+        q.hand(PanelHand.PRESSED, x + QuickPanel.SLACK + QuickPanel.TRAVEL / 2, y - 0.3f)
+        assertEquals(0.5f, s.curve, 1e-4f)
+        lay()
+        q.hand(PanelHand.PRESSED, x + QuickPanel.SLACK + QuickPanel.TRAVEL / 2, y)
+        shoot("headset-hand-panel", both, 1920, 1080, field)
+        q.hand(PanelHand.PRESSED, 1f, y)
+        assertEquals(1f, s.curve, 0f)
+        q.hand(PanelHand.OVER, x, y)
+        assertEquals(1f, s.curve, 0f)
+        assertEquals(1, s.learnedPanel)
+        // the blur
+        val (bx, by) = middle(R.string.hs_blur)
+        q.hand(PanelHand.PRESSED, bx, by)
+        q.hand(PanelHand.PRESSED, bx + QuickPanel.SLACK + QuickPanel.TRAVEL / 3, by)
+        q.hand(PanelHand.OVER, bx, by)
+        assertEquals(0.1f, s.view.headset!!.look.blur, 1e-4f)
+        // the switch
+        val (px, py) = middle(R.string.vr_passthrough)
+        q.hand(PanelHand.PRESSED, px, py)
+        assertEquals(false, s.passthrough)
+        q.hand(PanelHand.OVER, px, py)
+        assertEquals(true, s.passthrough)
+        q.hand(PanelHand.PRESSED, px, py)
+        q.hand(PanelHand.OVER, x, y)      // slid off it: as it was
+        assertEquals(true, s.passthrough)
+        val (dx, dy) = middle(R.string.quick_done)
+        q.hand(PanelHand.PRESSED, dx, dy)
+        q.hand(PanelHand.OVER, dx, dy)
+        assertEquals(1, done)
+        q.hand(PanelHand.OFF, 0f, 0f)
+        assertEquals(false, q.up)
+        // a headset without passthrough: neither it nor a setting beside it is pressed there
+        s.passthrough = false
+        val without = QuickPanel(activity, s, canCurve = true, canPassthrough = false, click = {}, onChange = {}, onDone = {})
+        shoot("headset-hand-panel-less", without.apply { hand(PanelHand.UP, 0f, 0f) }, 1920, 1080, field)
+        without.hand(PanelHand.PRESSED, px, py)
+        without.hand(PanelHand.OVER, px, py)
+        assertEquals(false, s.passthrough)
+    }
+
     @Test fun steps() {
         named("Screen size +").performClick()
         assertEquals(56f, s.screenDeg, 1e-4f)

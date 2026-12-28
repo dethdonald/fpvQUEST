@@ -221,6 +221,7 @@
     <string name="hs_gamma">Gamma</string>
     <string name="hs_color">Color</string>
     <string name="hs_mask">Edge mask</string>
+    <string name="hs_blur">Edge blur</string>
     <string name="hs_vignette">Darken the corners</string>
     <string name="hs_easy">Long session</string>
     <string name="hs_easy_detail">Dimmer and a little softer, with darker corners</string>
@@ -249,6 +250,13 @@
     <string name="hand_tips">Menu: turn your left palm to your face and pinch\nMove the screen: pinch and hold\nResize it: pinch and hold with both hands</string>
     <string name="hand_tips_menu">Menu: turn your left palm to your face and pinch</string>
     <string name="hand_tips_buttons">Menu: left menu button\nRecord: A\nCenter the screen: B</string>
+    <string name="hand_panel">Point at a setting, pinch and slide sideways</string>
+    <!-- the settings at hand (QuickPanel): short, each on a small tile -->
+    <string name="quick_curve">Curve</string>
+    <string name="quick_corners">Dark corners</string>
+    <string name="quick_done">Done</string>
+    <string name="quick_on">On</string>
+    <string name="quick_off">Off</string>
     <string name="hand_guide">Palm menu</string>
     <string name="hand_guide_detail">Turn your left palm to your face and pinch for this menu. Keep pinching and slide left to center the screen, right to record</string>
     <string name="hand_guide_button">Show tips</string>

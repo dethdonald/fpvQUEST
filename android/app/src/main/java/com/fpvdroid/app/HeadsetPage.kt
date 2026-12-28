@@ -229,6 +229,7 @@ class HeadsetPage(internal val page: LinearLayout, private val s: Settings, priv
         slider(R.string.hs_gamma, { str(R.string.hs_number, it) }, 0.6f, 1.6f, 0.05f, s.lookGamma, 1f, true) { s.lookGamma = it }
         slider(R.string.hs_color, ::percent, 0f, 1.6f, 0.05f, s.lookColor, 1f, true) { s.lookColor = it }
         slider(R.string.hs_mask, ::percent, 0f, 0.15f, 0.01f, s.edgeMask, 0f) { s.edgeMask = it }
+        slider(R.string.hs_blur, ::percent, 0f, QuickPanel.BLUR_MAX, 0.01f, s.edgeBlur, 0f) { s.edgeBlur = it }
         slider(R.string.hs_vignette, ::percent, 0f, 1f, 0.05f, s.vignette, 0f) { s.vignette = it }
         fun all(look: Look) {
             s.look = look

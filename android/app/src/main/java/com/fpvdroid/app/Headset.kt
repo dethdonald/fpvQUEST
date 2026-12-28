@@ -64,9 +64,9 @@ object Headset {
 data class ScreenSetup(
     val deg: Float = Headset.SIZE, val m: Float = Headset.DISTANCE, val curve: Float = 0f, val wide: Float = 1f,
     val high: Float = 1f, val yaw: Float = 0f, val pitch: Float = 0f, val mask: Float = 0f, val vignette: Float = 0f,
-    val passthrough: Boolean = false,
+    val passthrough: Boolean = false, val blur: Float = 0f,
 ) {
-    fun kept() = listOf(deg, m, curve, wide, high, yaw, pitch, mask, vignette, if (passthrough) 1f else 0f).joinToString(" ")
+    fun kept() = listOf(deg, m, curve, wide, high, yaw, pitch, mask, vignette, if (passthrough) 1f else 0f, blur).joinToString(" ")
 
     fun to(s: Settings) {
         s.screenDeg = deg
@@ -79,16 +79,18 @@ data class ScreenSetup(
         s.edgeMask = mask
         s.vignette = vignette
         s.passthrough = passthrough
+        s.edgeBlur = blur
     }
 
     companion object {
         fun of(s: Settings) = ScreenSetup(s.screenDeg, s.screenM, s.curve, s.stretchW, s.stretchH, s.screenYaw, s.screenPitch,
-            s.edgeMask, s.vignette, s.passthrough)
+            s.edgeMask, s.vignette, s.passthrough, s.edgeBlur)
 
         /** What [kept] wrote; null: nothing, or not that. */
         fun from(kept: String): ScreenSetup? {
             val v = kept.split(' ').mapNotNull { it.toFloatOrNull() }.filter { it.isFinite() }
-            return if (v.size != 10) null else ScreenSetup(v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7], v[8], v[9] != 0f)
+            // (10: from before the blurred edge)
+            return if (v.size !in 10..11) null else ScreenSetup(v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7], v[8], v[9] != 0f, v.getOrElse(10) { 0f })
         }
     }
 }

@@ -35,6 +35,7 @@ struct Look {
   float saturation = 1;    // 0: grey
   float mask = 0;          // cut off each edge, as a fraction of what is shown
   float vignette = 0;      // the corners darkened, 0..1
+  float blur = 0;          // its edges fade out over this much, as a fraction of its shorter side
   bool operator==(const Look &) const = default;
 };
 

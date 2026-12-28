@@ -58,6 +58,14 @@ class HandCues(ctx: Context, private val s: Settings, private val click: () -> U
     private var near = 0          // ScreenGrab's cue: 1 a hand is raised, 2 it is pinched and not held long enough yet
     private var grab = 0          // 1 the screen is moved, 2 resized
     private var size = ""
+    /** How much of the bottom the settings at hand take (pixels; 0: they are not up): the words go above them. */
+    var panel = 0
+        set(v) {
+            if (field == v) return
+            field = v
+            words.layoutParams = (words.layoutParams as LayoutParams).apply { bottomMargin = if (v > 0) v + dpi(14f) else dpi(96f) }
+            show()
+        }
     private var said: String? = null   // for a moment, whatever the hands do
     private val timer = Handler(Looper.getMainLooper())   // (a view's own waits until it is attached)
     private val unsay = Runnable {
@@ -138,6 +146,7 @@ class HandCues(ctx: Context, private val s: Settings, private val click: () -> U
             palm != Palm.AWAY -> str(if (s.learnedMenu < LEARNED || s.learnedRow == 0) R.string.hand_palm_more else R.string.hand_palm)
             near == 2 && s.learnedMove < LEARNED -> str(R.string.hand_keep)
             said != null -> said
+            panel > 0 && s.learnedPanel < LEARNED -> str(R.string.hand_panel)
             near == 1 && s.learnedMove < LEARNED -> str(R.string.hand_raised)
             near == 1 && s.learnedSize == 0 -> str(R.string.hand_raised_both)
             else -> null
@@ -173,7 +182,7 @@ class HandCues(ctx: Context, private val s: Settings, private val click: () -> U
         private const val TIPS_MS = 9000L
 
         /** The headset's own key click, where it has one. */
-        private fun clicks(ctx: Context): () -> Unit {
+        fun clicks(ctx: Context): () -> Unit {
             val audio = ctx.getSystemService(AudioManager::class.java)
             audio?.loadSoundEffects()
             return { audio?.playSoundEffect(AudioManager.FX_KEYPRESS_STANDARD, 0.6f) }

@@ -43,6 +43,9 @@ class HeadsetTest {
     @Test fun aSetupIsKept() {
         val s = ScreenSetup(61.5f, 1.3f, 0.35f, 0.9f, 1.1f, -0.02f, 0.1f, 0.05f, 0.4f, true)
         assertTrue(ScreenSetup.from(s.kept()) == s)
+        val soft = s.copy(blur = 0.12f)
+        assertTrue(ScreenSetup.from(soft.kept()) == soft)
+        assertTrue(ScreenSetup.from("61.5 1.3 0.35 0.9 1.1 -0.02 0.1 0.05 0.4 1.0") == s)   // kept before there was a blur
         assertTrue(ScreenSetup.from("") == null && ScreenSetup.from("1 2 x") == null)
     }
 
