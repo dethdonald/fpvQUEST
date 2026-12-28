@@ -87,7 +87,7 @@ class QuestActivity : MainActivity() {
         flightMenu = over              // on show once the scene has given its surface (onXrSurfaces)
     }
 
-    private fun placeScreen() = settings.let { QuestXr.setView(it.passthrough, it.pinned, it.hands, it.screenDeg, it.screenM, it.screenYaw, it.screenPitch,
+    private fun placeScreen() = settings.let { QuestXr.setView(it.passthrough, it.pinned, it.hands, it.showHands, it.screenDeg, it.screenM, it.screenYaw, it.screenPitch,
         it.curve, it.stretchW, it.stretchH, Headset.eyes(it)) }
 
     override fun onView() {

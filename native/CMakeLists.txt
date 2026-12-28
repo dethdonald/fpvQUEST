@@ -322,6 +322,11 @@ if(NOT ANDROID)
     target_link_libraries(kp_depth_tests PRIVATE fpvdroid_render)
     add_test(NAME depth COMMAND kp_depth_tests)
     set_tests_properties(depth PROPERTIES ENVIRONMENT "EGL_PLATFORM=surfaceless" SKIP_RETURN_CODE 77)
+    add_executable(kp_hand_draw_tests tests/hand_draw_tests.cpp quest/hand_draw.cpp quest/menu_gesture.cpp)  # ... and the hands over its picture
+    target_include_directories(kp_hand_draw_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+    target_link_libraries(kp_hand_draw_tests PRIVATE fpvdroid_render)
+    add_test(NAME hand_draw COMMAND kp_hand_draw_tests)
+    set_tests_properties(hand_draw PROPERTIES ENVIRONMENT "EGL_PLATFORM=surfaceless" SKIP_RETURN_CODE 77)
     add_executable(kp_dvr_share_tests tests/dvr_share_tests.cpp)
     target_link_libraries(kp_dvr_share_tests PRIVATE fpvdroid_render)
     add_test(NAME dvr_share COMMAND kp_dvr_share_tests)
@@ -341,7 +346,7 @@ if(ANDROID)
   # the Quest build: its OpenXR scene (quest/), the loader from the APK's prefab dependency
   if(FPVDROID_QUEST)
     find_package(OpenXR REQUIRED CONFIG)
-    target_sources(fpvdroid PRIVATE quest/xr_screen.cpp quest/menu_gesture.cpp quest/palm_menu.cpp quest/screen_grab.cpp
+    target_sources(fpvdroid PRIVATE quest/xr_screen.cpp quest/hand_draw.cpp quest/menu_gesture.cpp quest/palm_menu.cpp quest/screen_grab.cpp
                    quest/quest_jni.cpp)
     target_include_directories(fpvdroid PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
     target_compile_definitions(fpvdroid PRIVATE FPVDROID_QUEST)

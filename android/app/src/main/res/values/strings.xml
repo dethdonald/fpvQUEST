@@ -144,6 +144,8 @@
     <string name="vr_center_button">Center</string>
     <string name="vr_hands">Hand gestures</string>
     <string name="vr_hands_detail">Pinch and hold to move the screen, with both hands to resize it. Ignored in a hand on your radio or a controller. The palm menu stays on</string>
+    <string name="vr_show_hands">Show my hands</string>
+    <string name="vr_show_hands_detail">See-through hands over the picture. Thumb and finger turn green as they pinch; a hand on your radio is faint</string>
     <!-- the View tab on a headset: its sections -->
     <string name="hs_screen">Screen</string>
     <string name="hs_align">Eyes</string>

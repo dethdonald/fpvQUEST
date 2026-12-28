@@ -150,6 +150,7 @@ class Settings(private val prefs: SharedPreferences, /** The app is on a headset
             vignette = v.vignette
         }
     var hands by pref("vr_hands", true)                      // the hands can move and resize it
+    var showHands by pref("vr_show_hands", true)             // the hands drawn over the picture
     // How often each way of working the headset by hand has been used: its tips go after a few (HandCues)
     var learnedMenu by pref("vr_learned_menu", 0)
     var learnedRow by pref("vr_learned_row", 0)

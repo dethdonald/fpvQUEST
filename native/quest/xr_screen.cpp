@@ -16,11 +16,13 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <memory>
 #include <mutex>
 #include <vector>
 
 #include "eye_share.h"
 #include "log.h"
+#include "quest/hand_draw.hpp"
 #include "quest/menu_gesture.hpp"
 #include "quest/palm_menu.hpp"
 #include "quest/radio_hold.hpp"
@@ -102,6 +104,14 @@ struct XrScreen::Impl {
     double bare_t = -1;                            // when a bare hand was last seen
     XrPath touch = XR_NULL_PATH, side[2] = {XR_NULL_PATH, XR_NULL_PATH};
     std::atomic<bool> controllers{false};
+    // The hands as they are drawn over it all (LOCAL space): a swapchain of our own, both eyes side by side, made when
+    // there is first a hand to show.
+    HandLook looks[2];
+    std::unique_ptr<HandDraw> hand_draw;
+    XrSwapchain hand_chain = XR_NULL_HANDLE;
+    std::vector<XrSwapchainImageOpenGLESKHR> hand_images;
+    int hand_w = 0, hand_h = 0;
+    bool hand_tried = false;
     XrTime began_at = 0;                           // the first frame of the session as it runs now
     // The left controller's menu button.
     XrActionSet actions = XR_NULL_HANDLE;
@@ -126,6 +136,8 @@ struct XrScreen::Impl {
     void make_passthrough();
     void handle_events();
     void hand_frame(XrTime t, View& v);
+    bool make_hand_layer();
+    bool draw_hands(XrTime t, XrCompositionLayerProjectionView (&views)[2]);
     void button_frame();
     double frame_t = 0;   // this frame's time, s
     bool place(XrTime t, View& v);
@@ -144,6 +156,8 @@ XrScreen::~XrScreen() {
         if (h && d.destroy_hand) d.destroy_hand(h);
     if (d.passthrough_layer && d.pt_layer_destroy) d.pt_layer_destroy(d.passthrough_layer);
     if (d.passthrough && d.pt_destroy) d.pt_destroy(d.passthrough);
+    d.hand_draw.reset();   // (with the context it was made in)
+    if (d.hand_chain) xrDestroySwapchain(d.hand_chain);
     if (d.picture) xrDestroySwapchain(d.picture);
     if (d.overlay) xrDestroySwapchain(d.overlay);
     if (d.actions) xrDestroyActionSet(d.actions);
@@ -159,7 +173,7 @@ XrScreen::~XrScreen() {
     }
 }
 
-// The session needs a GLES binding, though nothing of ours draws: both layers are surfaces.
+// The session needs a GLES binding: the picture and the overlay are surfaces, but the hands are drawn here.
 bool XrScreen::Impl::make_egl() {
     egl_display = eglGetDisplay(EGL_DEFAULT_DISPLAY);
     if (!eglInitialize(egl_display, nullptr, nullptr)) return false;
@@ -455,6 +469,7 @@ void XrScreen::Impl::handle_events() {
 void XrScreen::Impl::hand_frame(XrTime t, View& v) {
     pt::GestureHand in[2];
     for (int i = 0; i < 2; ++i) {
+        looks[i].shown = false;
         XrHandJointLocationEXT joints[XR_HAND_JOINT_COUNT_EXT];
         XrHandJointLocationsEXT jl{XR_TYPE_HAND_JOINT_LOCATIONS_EXT};
         jl.jointCount = XR_HAND_JOINT_COUNT_EXT;
@@ -476,11 +491,29 @@ void XrScreen::Impl::hand_frame(XrTime t, View& v) {
         in[i].thumb_tip = v3(joints[XR_HAND_JOINT_THUMB_TIP_EXT].pose.position);
         in[i].index_tip = v3(joints[XR_HAND_JOINT_INDEX_TIP_EXT].pose.position);
         in[i].palm = {q4(joints[XR_HAND_JOINT_PALM_EXT].pose.orientation), v3(joints[XR_HAND_JOINT_PALM_EXT].pose.position)};
+        bool whole = true;
+        for (int j = 0; j < kHandJoints; ++j) {
+            whole &= (joints[j].locationFlags & XR_SPACE_LOCATION_POSITION_VALID_BIT) != 0;
+            looks[i].joint[j] = v3(joints[j].pose.position);
+            looks[i].radius[j] = joints[j].radius;
+        }
+        looks[i].shown = whole && v.show_hands;
     }
     // Which way is up, for the hands' height: not known, no hold.
     XrSpaceLocation head{XR_TYPE_SPACE_LOCATION};
     const bool level = local && (in[0].valid || in[1].valid) && XR_SUCCEEDED(xrLocateSpace(view, local, t, &head)) &&
                        (head.locationFlags & XR_SPACE_LOCATION_ORIENTATION_VALID_BIT);
+    // Drawn in the room, not in the view: the compositor then keeps them in place as the head turns.
+    const bool in_room = level && (head.locationFlags & XR_SPACE_LOCATION_POSITION_VALID_BIT);
+    for (HandLook& look : looks) {
+        look.shown &= in_room;
+        if (!look.shown) continue;
+        const pt::V3 o = v3(head.pose.position);
+        for (pt::V3& p : look.joint) {
+            const pt::V3 r = pt::rotate(q4(head.pose.orientation), p);
+            p = {r.x + o.x, r.y + o.y, r.z + o.z};
+        }
+    }
     ScreenGrab::Hand hands[2];
     for (int i = 0; i < 2; ++i) {
         if (!in[i].valid || !level) continue;
@@ -499,8 +532,12 @@ void XrScreen::Impl::hand_frame(XrTime t, View& v) {
     radio.update(hands, held != ScreenGrab::Mode::None, palm.busy(), now);
     if (radio.held() != was_radio) LOG("xr: hands %s the radio", was_radio ? "off" : "on");
     const auto bar = [](ScreenGrab::Hand& h) { h = {}, h.barred = true; };
-    for (int i = 0; i < 2; ++i)
+    for (int i = 0; i < 2; ++i) {
+        // what is drawn says what is heard: closing fingers in the app's colour, and faint on the radio
+        looks[i].pinch = radio.on(i) ? 0 : pinch_shown(hands[i].gap);
+        looks[i].strength = radio.on(i) ? 0.3f : 1.f;
         if (radio.on(i)) bar(hands[i]);
+    }
     // the palm's menu first; the hand at it does not hold the screen, nor the other way round
     ScreenGrab::Hand left = hands[0];
     if (held != ScreenGrab::Mode::None) bar(left);
@@ -527,6 +564,77 @@ void XrScreen::Impl::hand_frame(XrTime t, View& v) {
         told_mode = held;
         told_at = v.at;
     }
+}
+
+bool XrScreen::Impl::make_hand_layer() {
+    hand_tried = true;
+    uint32_t n = 0;
+    XrViewConfigurationView eyes[2] = {{XR_TYPE_VIEW_CONFIGURATION_VIEW}, {XR_TYPE_VIEW_CONFIGURATION_VIEW}};
+    if (!ok(xrEnumerateViewConfigurationViews(instance, system, XR_VIEW_CONFIGURATION_TYPE_PRIMARY_STEREO, 2, &n, eyes), "eye sizes") || n != 2)
+        return false;
+    std::vector<int64_t> formats;
+    if (!ok(xrEnumerateSwapchainFormats(session, 0, &n, nullptr), "swapchain formats")) return false;
+    formats.resize(n);
+    if (!ok(xrEnumerateSwapchainFormats(session, n, &n, formats.data()), "swapchain formats")) return false;
+    const auto offered = [&](int64_t f) { return std::find(formats.begin(), formats.end(), f) != formats.end(); };
+    const int64_t format = offered(GL_SRGB8_ALPHA8) ? GL_SRGB8_ALPHA8 : GL_RGBA8;
+    if (!offered(format)) { LOG("xr: hands: no swapchain format"); return false; }
+    // Hands are smooth shapes, and the radio's threads want the headset cool: three fifths of the full size each way.
+    hand_w = std::clamp(int(eyes[0].recommendedImageRectWidth) * 3 / 5, 512, 1400) & ~7;
+    hand_h = std::clamp(int(eyes[0].recommendedImageRectHeight) * 3 / 5, 512, 1400) & ~7;
+    XrSwapchainCreateInfo ci{XR_TYPE_SWAPCHAIN_CREATE_INFO};
+    ci.usageFlags = XR_SWAPCHAIN_USAGE_COLOR_ATTACHMENT_BIT | XR_SWAPCHAIN_USAGE_SAMPLED_BIT;
+    ci.format = format;
+    ci.sampleCount = ci.faceCount = ci.arraySize = ci.mipCount = 1;
+    ci.width = uint32_t(2 * hand_w);
+    ci.height = uint32_t(hand_h);
+    if (!ok(xrCreateSwapchain(session, &ci, &hand_chain), "hands' swapchain")) { hand_chain = XR_NULL_HANDLE; return false; }
+    if (!ok(xrEnumerateSwapchainImages(hand_chain, 0, &n, nullptr), "hands' images")) return false;
+    hand_images.assign(n, {XR_TYPE_SWAPCHAIN_IMAGE_OPENGL_ES_KHR});
+    if (!ok(xrEnumerateSwapchainImages(hand_chain, n, &n, (XrSwapchainImageBaseHeader*)hand_images.data()), "hands' images")) return false;
+    auto draw = std::make_unique<HandDraw>();
+    if (!draw->init(hand_w, hand_h, unsigned(format))) return false;
+    hand_draw = std::move(draw);
+    LOG("xr: hands drawn, %d x %d an eye", hand_w, hand_h);
+    return true;
+}
+
+// The hands there are, into a picture of our own, as the eyes will see them at `t`. False: nothing to show.
+bool XrScreen::Impl::draw_hands(XrTime t, XrCompositionLayerProjectionView (&views)[2]) {
+    if (!looks[0].shown && !looks[1].shown) return false;
+    if (!hand_draw && (hand_tried || !make_hand_layer())) return false;
+    XrViewLocateInfo li{XR_TYPE_VIEW_LOCATE_INFO};
+    li.viewConfigurationType = XR_VIEW_CONFIGURATION_TYPE_PRIMARY_STEREO;
+    li.displayTime = t;
+    li.space = local;
+    XrViewState vs{XR_TYPE_VIEW_STATE};
+    XrView eye[2] = {{XR_TYPE_VIEW}, {XR_TYPE_VIEW}};
+    uint32_t n = 0;
+    constexpr XrViewStateFlags kKnown = XR_VIEW_STATE_POSITION_VALID_BIT | XR_VIEW_STATE_ORIENTATION_VALID_BIT;
+    if (XR_FAILED(xrLocateViews(session, &li, &vs, 2, &n, eye)) || n != 2 || (vs.viewStateFlags & kKnown) != kKnown) return false;
+    uint32_t image = 0;
+    if (XR_FAILED(xrAcquireSwapchainImage(hand_chain, nullptr, &image))) return false;
+    XrSwapchainImageWaitInfo wi{XR_TYPE_SWAPCHAIN_IMAGE_WAIT_INFO};
+    wi.timeout = XR_INFINITE_DURATION;
+    const bool ready = XR_SUCCEEDED(xrWaitSwapchainImage(hand_chain, &wi));
+    if (ready) {
+        EyeLook as[2];
+        for (int e = 0; e < 2; ++e) {
+            const XrFovf& f = eye[e].fov;
+            as[e] = {{q4(eye[e].pose.orientation), v3(eye[e].pose.position)}, std::tan(f.angleLeft), std::tan(f.angleRight),
+                     std::tan(f.angleUp), std::tan(f.angleDown)};
+        }
+        hand_draw->draw(hand_images[image].image, as, looks);
+        glFlush();
+    }
+    if (XR_FAILED(xrReleaseSwapchainImage(hand_chain, nullptr)) || !ready) return false;
+    for (int e = 0; e < 2; ++e) {
+        views[e] = {XR_TYPE_COMPOSITION_LAYER_PROJECTION_VIEW};
+        views[e].pose = eye[e].pose;
+        views[e].fov = eye[e].fov;
+        views[e].subImage = {hand_chain, {{e * hand_w, 0}, {hand_w, hand_h}}, 0};
+    }
+    return true;
 }
 
 void XrScreen::Impl::button_frame() {
@@ -695,7 +803,9 @@ bool XrScreen::frame() {
     room.flags = XR_COMPOSITION_LAYER_BLEND_TEXTURE_SOURCE_ALPHA_BIT;
     room.layerHandle = d.passthrough_layer;
 
-    const XrCompositionLayerBaseHeader* layers[5];
+    const XrCompositionLayerBaseHeader* layers[6];
+    XrCompositionLayerProjectionView hand_views[2];
+    XrCompositionLayerProjection hand_layer{XR_TYPE_COMPOSITION_LAYER_PROJECTION};
     uint32_t count = 0;
     if (fs.shouldRender) {
         if (d.passthrough_running) layers[count++] = (XrCompositionLayerBaseHeader*)&room;
@@ -709,6 +819,13 @@ bool XrScreen::frame() {
         if (!(shared && alike)) layers[count++] = screen(1, 1, XR_EYE_VISIBILITY_RIGHT, d.picture, shared ? 0 : kEyeW, clear);
         layers[count++] = screen(2, 0, alike ? XR_EYE_VISIBILITY_BOTH : XR_EYE_VISIBILITY_LEFT, d.overlay, 0, true);
         if (!alike) layers[count++] = screen(3, 1, XR_EYE_VISIBILITY_RIGHT, d.overlay, 0, true);
+        if (d.draw_hands(fs.predictedDisplayTime, hand_views)) {
+            hand_layer.layerFlags = XR_COMPOSITION_LAYER_BLEND_TEXTURE_SOURCE_ALPHA_BIT;   // premultiplied
+            hand_layer.space = d.local;
+            hand_layer.viewCount = 2;
+            hand_layer.views = hand_views;
+            layers[count++] = (XrCompositionLayerBaseHeader*)&hand_layer;
+        }
         ++d.rendered;
     }
     XrFrameEndInfo ei{XR_TYPE_FRAME_END_INFO};

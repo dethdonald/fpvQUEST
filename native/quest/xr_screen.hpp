@@ -6,6 +6,7 @@
 // screen in its left half and the right eye's in its right (ViewOpts::stereo), each eye shown its own. Clear where
 // there is no picture (see_through). Over it, the overlay: another, which a VirtualDisplay showing the phone's
 // own views draws into (QuestActivity). The compositor reads both itself: no frame of ours copies.
+// On top, while there is one to see: the wearer's hands, the one thing this draws itself.
 //
 // One thread makes it and calls frame(); set_view, follow_video and take_menu from any thread.
 #include <jni.h>
@@ -22,6 +23,7 @@ struct View {
     bool passthrough = false;   // the room around the picture, else black
     bool pinned = false;        // the screen stays where it was put, else it goes with the head
     bool hands = true;          // the hands can move and resize the screen (ScreenGrab)
+    bool show_hands = true;     // the hands drawn over it all (hand_draw.hpp)
     Placement at;
     float curve = 0;            // 0 flat .. 1 bent round the viewer (bend)
     float wide = 1, high = 1;   // the screen's sides, against the 16:9 that `at` gives it

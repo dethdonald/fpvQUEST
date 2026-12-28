@@ -76,6 +76,9 @@ The Quest build shows the picture on a screen in front of you, with the same rad
   snaps straight.
 - **Resize it:** the same with both hands, then pull them apart or together.
 
+You see your hands over the picture, see-through: thumb and finger turn green as they pinch, and a hand whose gestures are
+ignored because it is on your radio is faint. **View > Control > Show my hands** turns them off.
+
 The picture shows each step, and tips show how until you have used them a few times (**View > Control > Show tips** brings
 them back). A hand that holds a Quest controller or your radio does nothing. The app knows a radio by two hands held low
 and side by side: at once if you pinch the sticks, after a second of holding still if you use your thumbs. Take a hand off
