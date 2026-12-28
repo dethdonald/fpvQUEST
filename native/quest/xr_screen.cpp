@@ -68,6 +68,7 @@ struct XrScreen::Impl {
     std::vector<float> rates;
     RefreshHold hold;
     PFN_xrRequestDisplayRefreshRateFB request_rate = nullptr;
+    PFN_xrSetAndroidApplicationThreadKHR set_thread = nullptr;     // null: XR_KHR_android_thread_settings not offered
     PFN_xrPerfSettingsSetPerformanceLevelEXT set_perf = nullptr;   // null: XR_EXT_performance_settings not offered
     uint64_t frames = 0, rendered = 0;
     // From other threads.
@@ -118,6 +119,7 @@ struct XrScreen::Impl {
     // The hands as they are drawn over it all (LOCAL space): a swapchain of our own, both eyes side by side, made when
     // there is first a hand to show.
     HandLook looks[2];
+    double radio_t[2] = {0, 0};                    // when each was last off the radio
     std::unique_ptr<HandDraw> hand_draw;
     XrSwapchain hand_chain = XR_NULL_HANDLE;
     std::vector<XrSwapchainImageOpenGLESKHR> hand_images;
@@ -240,6 +242,8 @@ bool XrScreen::init(JavaVM* vm, jobject activity) {
     if (d.curve_available) exts.push_back(XR_KHR_COMPOSITION_LAYER_CYLINDER_EXTENSION_NAME);
     const bool perf_ext = has(XR_EXT_PERFORMANCE_SETTINGS_EXTENSION_NAME);
     if (perf_ext) exts.push_back(XR_EXT_PERFORMANCE_SETTINGS_EXTENSION_NAME);
+    const bool thread_ext = has(XR_KHR_ANDROID_THREAD_SETTINGS_EXTENSION_NAME);
+    if (thread_ext) exts.push_back(XR_KHR_ANDROID_THREAD_SETTINGS_EXTENSION_NAME);
     LOG("xr: hand tracking %s%s, passthrough %s", hand_ext ? "available" : "NOT available", d.bare_only ? " (bare hands told from controllers)" : "",
         d.passthrough_available ? "available" : "NOT available");
     XrInstanceCreateInfoAndroidKHR ai{XR_TYPE_INSTANCE_CREATE_INFO_ANDROID_KHR};
@@ -255,6 +259,8 @@ bool XrScreen::init(JavaVM* vm, jobject activity) {
     if (!ok(xrCreateInstance(&ci, &d.instance), "create instance")) return false;
     if (perf_ext)
         xrGetInstanceProcAddr(d.instance, "xrPerfSettingsSetPerformanceLevelEXT", (PFN_xrVoidFunction*)&d.set_perf);
+    if (thread_ext)
+        xrGetInstanceProcAddr(d.instance, "xrSetAndroidApplicationThreadKHR", (PFN_xrVoidFunction*)&d.set_thread);
     LOG("xr: cpu level request %s", d.set_perf ? "available" : "NOT available");
     XrSystemGetInfo si{XR_TYPE_SYSTEM_GET_INFO};
     si.formFactor = XR_FORM_FACTOR_HEAD_MOUNTED_DISPLAY;
@@ -440,6 +446,14 @@ bool XrScreen::controllers_held() const { return d_->controllers; }
 bool XrScreen::take_record() { return d_->record_request.exchange(false); }
 bool XrScreen::take_menu() { return d_->menu_request.exchange(false); }
 
+void XrScreen::urgent(int picture_thread) {
+    Impl& d = *d_;
+    const bool a = d.set_thread && ok(d.set_thread(d.session, XR_ANDROID_THREAD_TYPE_APPLICATION_MAIN_KHR, uint32_t(gettid())), "scene's thread");
+    const bool b = d.set_thread && picture_thread > 0 &&
+                   ok(d.set_thread(d.session, XR_ANDROID_THREAD_TYPE_RENDERER_MAIN_KHR, uint32_t(picture_thread)), "picture's thread");
+    LOG("xr: threads told to be urgent: the scene's %s, the picture's %s", a ? "yes" : "no", b ? "yes" : "no");
+}
+
 void XrScreen::share_eyes(kp::EyeShare* share) { d_->share = share; }
 void XrScreen::center() { d_->recentre = true; }
 bool XrScreen::curve_available() const { return d_->curve_available; }
@@ -559,6 +573,9 @@ void XrScreen::Impl::hand_frame(XrTime t, View& v) {
         // what is drawn says what is heard: closing fingers in the app's colour, and faint on the radio
         looks[i].pinch = radio.on(i) ? 0 : pinch_shown(hands[i].gap);
         looks[i].strength = radio.on(i) ? 0.3f : 1.f;
+        // In flight the GPU is the video's: a hand that stays on the radio is not drawn.
+        if (!radio.on(i)) radio_t[i] = now;
+        else if (now - radio_t[i] > 1.5) looks[i].shown = false;
         if (radio.on(i)) bar(hands[i]);
     }
     // the palm's menu first; the hand at it does not hold the screen, nor the other way round

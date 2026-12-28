@@ -31,6 +31,7 @@
 #include "eye_share.h"
 #include "front_buffer.h"
 #include "latency.h"
+#include "layer_pace.h"
 #include "shown_picture.h"
 #include "log.h"
 #include "video.h"
@@ -84,8 +85,8 @@ public:
 
   // The windows given from now on are a headset layer's surface (native/quest), its buffers w x h, not the phone's
   // own screen: they keep an alpha channel (ViewOpts::see_through), are never drawn into while they are shown (the
-  // headset's compositor takes a whole buffer at each of its refreshes), and strips go up at most once a refresh
-  // (set_display_hz), as nothing says when that compositor takes its next.
+  // headset's compositor takes a whole buffer at each of its refreshes), and strips go up once or twice a
+  // refresh (set_display_hz, layer_pace.h), as nothing says when that compositor takes its next.
   // `share`: with the scene that shows it, one half for both eyes where they see the same.
   void set_layer_size(int w, int h, EyeShare *share = nullptr) {
     std::lock_guard<std::mutex> l(_m);
@@ -169,6 +170,8 @@ public:
   // it where the compositor's own timing may be out of date: with front-buffer drawing (with auto refresh no frames
   // are queued, and nothing brought that timing up to date after a mode change: on a Pixel 8 Pro it said 120 Hz
   // after the panel went to 60).
+  // The render thread as the kernel knows it (0: not started yet).
+  int thread_id() const { return _tid; }
   void set_display_hz(float hz) { _display_hz = hz > 0 ? hz : 0.f; }
 
   // The picture's delay over the last second or so (latency.h), as JSON for the app.
@@ -323,10 +326,7 @@ private:
   // until then go up with it.
   double present_due() const {
     if (!_have || !_pending_strips || !_align || _front.on() || _stop || _win_next_set || _rebuild) return 0;
-    if (_layer_w > 0) {
-      const float hz = _display_hz;
-      return _presented_t + 1.0 / (hz > 0 ? hz : 90.f);
-    }
+    if (_layer_w > 0) return _presented_t + _pace.step(_display_hz);
     const double margin = _margin_us * 1e-6;
     double deadline, to_display;
     return _timing.composition_after(now_s() + margin, deadline, to_display) ? deadline - margin : 0;
@@ -457,6 +457,8 @@ private:
     // Never wait for the display's refresh: a frame is drawn when it is decoded and the compositor shows the
     // newest one. Waiting would add up to a refresh period of delay and stall this thread behind it.
     eglSwapInterval(_dpy, 0);
+    _on_layer = layer_w > 0;
+    _pace = {};
     if (layer_w <= 0) _timing.attach(_dpy, _surf);  // (a layer's surface has no display of its own to ask)
     _lat.forget();
     if (!_gl_ready) {
@@ -533,7 +535,8 @@ private:
 
   void loop() {
     pthread_setname_np(pthread_self(), "fpv screen");  // its CPU, apart from the others' (top -H)
-    KP_LOGI("screen: render thread %d", static_cast<int>(gettid()));
+    _tid = static_cast<int>(gettid());
+    KP_LOGI("screen: render thread %d", _tid.load());
     float inset = 0, gain = 0, bright = 1;  // gain: the picture against NO SIGNAL; bright: the picture's own
     auto t_prev = Clock::now(), t_frame = t_prev;
     bool live = false;  // a frame within kStaleSeconds
@@ -600,6 +603,7 @@ private:
         _inset_snap = false;
       }
       const auto now = Clock::now();
+      const double t_work = now_s();
       // time since the last step of a fade in progress; a fade that starts now starts from here
       const float dt = animating ? std::min(std::chrono::duration<float>(now - t_prev).count(), 0.05f) : 0.f;
       t_prev = now;
@@ -646,6 +650,11 @@ private:
         view.one_eye = share->one(view.stereo && view.depth <= 0 && view.eye_shift == 0 && view.pattern != Pattern::Eyes && inset <= 0);
       present(in, view, scene, sw, sh, cleared || dirtied);
       if (share) share->drawn(view.one_eye, now_s());
+      if (in.got && _on_layer) {
+        const bool was = _pace.twice();
+        _pace.made(_presented_t - t_work, _presented_t, _display_hz);
+        if (_pace.twice() != was) KP_LOGI("screen: strips go up %s a refresh", was ? "once" : "twice");
+      }
     }
     dvr_screen_context(EGL_NO_CONTEXT);
     if (_gl_ready && _surf != EGL_NO_SURFACE) _gl.destroy();
@@ -687,6 +696,7 @@ private:
   // says no). Written by the render thread alone (egl_up), which reads them without the lock.
   bool _front_built = false, _front_possible = true;
   bool _rebuild = false;              // EGL to be started again (front_changed)
+  std::atomic<int> _tid{0};
   std::atomic<float> _display_hz{0};  // set_display_hz (0: not said)
   Clock::time_point _quiet_until{};
   Clock::time_point _hold_until{};
@@ -698,6 +708,8 @@ private:
   Preview _preview;
   std::string _label;
   // render thread only
+  LayerPace _pace;                    // a headset layer's strips
+  bool _on_layer = false;
   double _presented_t = 0;            // when the last present was handed over (steady clock, s)
   EGLDisplay _dpy = EGL_NO_DISPLAY;
   EGLConfig _cfg = nullptr;

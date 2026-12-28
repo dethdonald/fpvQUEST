@@ -128,15 +128,15 @@
 
     <!-- on a headset (the Quest build), in place of Size, Screen brightness and Goggles -->
     <string name="vr_passthrough">Passthrough</string>
-    <string name="vr_passthrough_detail">See the room around the picture. Off, it is black and more power is left for the video</string>
+    <string name="vr_passthrough_detail">See the room around the picture. Can add delay: it leaves less power for the video. Off for flying</string>
     <string name="vr_screen_size">Screen size</string>
     <string name="vr_degrees">%1$d° of your view</string>
     <string name="vr_distance">Distance</string>
     <string name="vr_metres">%1$.1f m</string>
     <string name="vr_3d">Simple 3D</string>
-    <string name="vr_3d_detail">An effect, not measured: the ground comes nearer, the sky moves back</string>
+    <string name="vr_3d_detail">An effect, not measured: the ground comes nearer, the sky moves back. Can add a little delay: the picture is drawn twice</string>
     <string name="vr_3d_amount">3D strength</string>
-    <string name="vr_record_detail">Or pinch your left palm and slide right. A on the right controller</string>
+    <string name="vr_record_detail">Or pinch your left palm and slide right. A on the right controller. Can add delay: about 1 ms, more on a hot headset</string>
     <string name="vr_record_stop">Stop</string>
     <string name="vr_close_menu">Close menu</string>
     <string name="vr_center">Center the screen</string>
@@ -145,7 +145,7 @@
     <string name="vr_hands">Hand gestures</string>
     <string name="vr_hands_detail">Pinch and hold to move the screen, with both hands to resize it. Ignored in a hand on your radio or a controller. The palm menu stays on</string>
     <string name="vr_show_hands">Show my hands</string>
-    <string name="vr_show_hands_detail">See-through hands over the picture. Thumb and finger turn green as they pinch; a hand on your radio is faint</string>
+    <string name="vr_show_hands_detail">See-through hands over the picture. Thumb and finger turn green as they pinch. Hands on your radio are not drawn, so flying keeps all the power</string>
     <!-- the View tab on a headset: its sections -->
     <string name="hs_screen">Screen</string>
     <string name="hs_align">Eyes</string>
@@ -255,7 +255,7 @@
     <string name="quick_curve">Curve</string>
     <string name="quick_corners">Dark corners</string>
     <string name="quick_done">Done</string>
-    <string name="quick_on">On</string>
+    <string name="quick_on">On, can add delay</string>
     <string name="quick_off">Off</string>
     <string name="hand_guide">Palm menu</string>
     <string name="hand_guide_detail">Turn your left palm to your face and pinch for this menu. Keep pinching and slide left to center the screen, right to record</string>
@@ -297,7 +297,7 @@
     <string name="hz">%1$d Hz</string>
     <string name="hz_fraction">%1$.2f Hz</string>
     <string name="vsync">Vsync</string>
-    <string name="vsync_detail">On: Show only complete video frames\nOff: Draw rows of each frame as they arrive, minimises latency</string>
+    <string name="vsync_detail">On: Show only complete video frames. Adds delay: up to a whole frame, about 17 ms\nOff: Draw rows of each frame as they arrive, minimises latency</string>
     <string name="hdzero_osd">HDZero: Show OSD</string>
     <string name="hdzero_osd_detail">MSP overlay</string>
     <string name="hdzero_hide">HDZero: Hide bad blocks</string>
@@ -309,7 +309,7 @@
     <string name="sample_rate_40" translatable="false">40</string>
     <string name="sample_rate_20" translatable="false">20</string>
     <string name="diversity">Diversity</string>
-    <string name="diversity_detail">Combine adds both of the adapter\'s antennas. Best uses the cleaner one, for less processing</string>
+    <string name="diversity_detail">Combine adds both of the adapter\'s antennas. Best uses the cleaner one, for less processing. Combine can add delay where the processor is short of time</string>
     <string name="diversity_best">Best</string>
     <string name="diversity_combine">Combine</string>
     <string name="offset_tune">Tune beside the channel</string>
@@ -416,7 +416,7 @@
 
     <!-- ======================================================================== DVR tab -->
     <string name="dvr_auto_record">Auto-record</string>
-    <string name="dvr_auto_record_detail">Start recording when signal locks, save it when drops</string>
+    <string name="dvr_auto_record_detail">Start recording when signal locks, save it when drops. Recording can add delay: about 1 ms, more when hot</string>
     <string name="dvr_record_osd">HDZero: Record OSD</string>
     <string name="dvr_record_osd_detail">MSP overlay in the clips. Off: on screen only</string>
     <string name="dvr_quality">Quality</string>

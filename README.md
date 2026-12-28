@@ -79,8 +79,8 @@ The Quest build shows the picture on a screen in front of you, with the same rad
   last touch: passthrough, curve, edge blur, dark corners, brightness, contrast and color. Cover one with your fingertips,
   pinch and slide sideways. **Done**, or your hands on the radio, puts it away.
 
-You see your hands over the picture, see-through: thumb and finger turn green as they pinch, and a hand whose gestures are
-ignored because it is on your radio is faint. **View > Control > Show my hands** turns them off.
+You see your hands over the picture, see-through: thumb and finger turn green as they pinch, and hands on your radio
+fade out, so that they take nothing from the video. **View > Control > Show my hands** turns them off.
 
 The picture shows each step, and tips show how until you have used them a few times (**View > Control > Show tips** brings
 them back). A hand that holds a Quest controller or your radio does nothing. The app knows a radio by two hands held low
@@ -103,6 +103,10 @@ The **View** tab has six sections, and every change shows on the picture at once
 - **Adapter:** whether a Wi-Fi adapter the app can use is plugged in, what else is on the USB port, and what to do if it is
   not working.
 - **App:** updates.
+
+**Delay:** the settings that add any say so. Vsync adds up to a whole frame; passthrough, Simple 3D, recording and Combine
+only take power, which can cost a little when the headset is short of it. The picture adjustments (brightness, edge blur,
+curve and so on) are part of the one draw every picture gets, and add none.
 
 What is planned: [docs/vr-plan.md](docs/vr-plan.md).
 

@@ -52,6 +52,9 @@ class XrScreen {
     bool frame();
     // Whose word it is whether the picture's left half is for both eyes (render/eye_share.h). Before the first frame.
     void share_eyes(kp::EyeShare* share);
+    // The thread that draws the picture (its kernel id): the runtime is told that it, and the one that calls this, must
+    // not be kept waiting. After init.
+    void urgent(int picture_thread);
     // From the next frame. Newly pinned: where the head looks then.
     void set_view(const View& v);
     // The screen straight ahead again, as the right controller's B does; from any thread.

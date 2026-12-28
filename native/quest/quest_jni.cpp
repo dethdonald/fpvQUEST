@@ -18,6 +18,7 @@
 void quest_picture_layer(int w, int h);
 void quest_display_hz(float hz);
 kp::EyeShare& quest_eye_share();
+int quest_picture_thread();
 
 namespace {
 JavaVM* g_vm = nullptr;
@@ -76,6 +77,7 @@ void run() {
                 g_screen = &screen;
             }
             screen.share_eyes(&quest_eye_share());
+            screen.urgent(quest_picture_thread());
             quest_picture_layer(2 * quest::kEyeW, quest::kEyeH);   // before the app hands the Surface to the Screen
             call(env, "onXrSurfaces", "(Landroid/view/Surface;Landroid/view/Surface;)V", screen.picture_surface(),
                  screen.overlay_surface());

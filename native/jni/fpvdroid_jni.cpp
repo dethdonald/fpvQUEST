@@ -149,6 +149,8 @@ void quest_picture_layer(int w, int h) {
 void quest_display_hz(float hz) {
   if (g_screen) g_screen->set_display_hz(hz);
 }
+// ... and the thread that draws the picture (0: none yet).
+int quest_picture_thread() { return g_screen ? g_screen->thread_id() : 0; }
 #endif
 
 // Native is a Kotlin object: these are its instance methods, and the second argument is that one instance

@@ -39,6 +39,26 @@ next refresh, half a refresh on average (4 ms at 120 Hz).
 - Needs a headset to measure: when in a refresh the compositor takes the newest buffer. Presents timed to that could
   take up to a refresh off the delay of a strip; guessed wrong they would add one.
 
+## Latency pass, 2026-12-28
+
+Worked out and simulated on a PC (`tests/layer_pace_tests.cpp`); not measured on a headset.
+
+- **Strips go up twice a refresh**, not once, while a present is cheap (under 14 % of a refresh; `render/layer_pace.h`).
+  Nothing says when in a refresh the compositor takes the picture, so with one present the newest line it finds is 6.3 ms
+  old on average and 11.8 at worst at 120 Hz, with two 4.3 and 7.7. Where presents get dear it goes back to one.
+- **The scene's thread and the one that draws the picture are declared to the runtime** (`XR_KHR_android_thread_settings`),
+  so that it does not keep them waiting behind less urgent ones.
+- **Hands on the radio are not drawn** after a second and a half: nothing of ours is drawn beside the video in flight.
+- Settings that add delay, or can, say so in the menu.
+
+What adds delay for certain is Vsync (off by default): the top of a picture waits for its bottom, 17 ms at 60 a second.
+Recording and Combine are figures from a phone ([development.md](development.md)): 0.5 to 1 ms for recording on one antenna;
+Combine 7 to 19 ms in place of 5 on an old phone whose cores were full. The Comfort settings are a few sums in the shader
+that draws the picture anyway.
+
+Next, on a headset: `screen: strips go up twice a refresh` and `xr: threads told to be urgent` in the log, then the
+delay itself by a flashing LED and a 240 fps camera.
+
 ## Order
 
 1. **Screen, eyes, comfort, center** (this stage).
