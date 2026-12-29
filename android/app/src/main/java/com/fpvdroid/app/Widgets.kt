@@ -67,6 +67,17 @@ fun uiScale(screen: Configuration): Float = min(
 ).coerceIn(1f, 2f)
 
 /**
+ * The same for a headset's window: larger than on a phone, for a pinch at arm's length and words a metre away (Meta asks
+ * for 60 dp for what matters and 48 for the rest: what is 48 here is 62 there), but no larger than leaves the menu its width.
+ */
+fun ContextThemeWrapper.drawForAHeadset() {
+    val screen = baseContext.resources.configuration
+    val scale = min(HEADSET_SCALE, screen.screenWidthDp / MenuView.LEAST_WIDTH_DP).coerceAtLeast(1f)
+    applyOverrideConfiguration(Configuration().apply { densityDpi = (screen.densityDpi * scale).roundToInt() })
+}
+private const val HEADSET_SCALE = 1.3f
+
+/**
  * Draws what this activity shows [uiScale] times larger, by raising its density: every dp and sp in it is then so
  * much larger, the words' and the dialogs' too, and a tablet shows the phone's menu larger rather than a phone-sized
  * one in the middle of its screen. On a phone nothing is changed. It has to be called from the activity's

@@ -6,7 +6,6 @@ import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
 import android.os.SystemClock
-import android.view.Gravity
 import android.widget.FrameLayout
 
 /**
@@ -50,7 +49,7 @@ class QuestMenuActivity : Activity() {
 
     override fun attachBaseContext(base: Context) {
         super.attachBaseContext(base)
-        drawLargerOnATablet()
+        drawForAHeadset()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -62,20 +61,8 @@ class QuestMenuActivity : Activity() {
             return
         }
         shown = this
-        val root = SteadyFrame(this).apply { setBackgroundColor(Color.BLACK) }
-        // the preview, which on the phone has the picture: here a word on what a press on it does
-        val note = label(this, getString(R.string.vr_close_menu), 13.5f, Skin.TEXT_2).apply { gravity = Gravity.CENTER }
-        root.addView(note, FrameLayout.LayoutParams(0, 0))
-        val m = MenuView(this, scene.settings, object : MenuView.Listener by scene {
-            override fun onPreview(left: Int, top: Int, right: Int, bottom: Int, radius: Float) {
-                note.post {   // (not amid the layout that says so)
-                    note.layoutParams = FrameLayout.LayoutParams(right - left, bottom - top).apply {
-                        leftMargin = left
-                        topMargin = top
-                    }
-                }
-            }
-        })
+        val root = SteadyFrame(this).apply { setBackgroundColor(Color.rgb(12, 13, 16)) }
+        val m = MenuView(this, scene.settings, scene)
         root.addView(m, FrameLayout.LayoutParams(-1, -1))
         setContentView(root)
         menu = m

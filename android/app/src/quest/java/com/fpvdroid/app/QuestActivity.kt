@@ -164,7 +164,7 @@ class QuestActivity : MainActivity() {
             display = vd
             cues = HandCues(this, settings).apply { record = recording }
             quick = QuickPanel(this, settings, QuestXr.curveAvailable(), QuestXr.passthroughAvailable(), HandCues.clicks(this),
-                onChange = ::onView, onDone = QuestXr::closePanel)
+                onChange = ::onView, onDone = QuestXr::closePanel, onCenter = ::onCenter, onMenu = ::openMenu)
             quick.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
                 quick.place()?.let { QuestXr.setPanel(it[0], it[1], it[2], it[3]) }
             }

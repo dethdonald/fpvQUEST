@@ -40,7 +40,7 @@
             android:taskAffinity="com.fpvdroid.app.quest.menu"
             android:theme="@style/Theme.FpvDroid"
             android:configChanges="density|keyboard|keyboardHidden|navigation|orientation|screenLayout|screenSize|smallestScreenSize|uiMode">
-            <layout android:defaultWidth="960dp" android:defaultHeight="600dp" />
+            <layout android:defaultWidth="1100dp" android:defaultHeight="760dp" android:minWidth="760dp" android:minHeight="500dp" />
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.DEFAULT" />

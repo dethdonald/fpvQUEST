@@ -21,7 +21,7 @@ class Stepper(
         gravity = Gravity.CENTER_VERTICAL
         fun button(sign: String, by: Float) = PillButton(ctx, sign).apply { setOnClickListener { go(by) } }
         addView(button("\u2212", -step), LayoutParams(dpi(64f), dpi(52f)))
-        addView(slider, LayoutParams(0, -2, 1f))
+        addView(slider, LayoutParams(0, dpi(52f), 1f))
         addView(button("+", step), LayoutParams(dpi(64f), dpi(52f)))
         layoutParams = LayoutParams(dpi(350f), -2)
     }

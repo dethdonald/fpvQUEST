@@ -24,6 +24,7 @@ enum class PanelHand { OFF, UP, OVER, PRESSED }
 class QuickPanel(
     ctx: Context, private val s: Settings, private val canCurve: Boolean, private val canPassthrough: Boolean,
     private val click: () -> Unit, private val onChange: () -> Unit, private val onDone: () -> Unit,
+    private val onCenter: () -> Unit = {}, private val onMenu: () -> Unit = {},
 ) : FrameLayout(ctx) {
     /** One setting: a slider from [min] to [max], or with [press] a switch or a button. */
     private inner class Tile(
@@ -79,11 +80,13 @@ class QuickPanel(
                 words = { if (s.curve < 0.03f) str(R.string.hs_flat) else percent(s.curve) }),
             Tile(R.string.hs_blur, max = BLUR_MAX, step = 0.01f, get = s::edgeBlur, set = { s.edgeBlur = it }, words = { percent(s.edgeBlur) }),
             Tile(R.string.quick_corners, get = s::vignette, set = { s.vignette = it }, words = { percent(s.vignette) }),
+            Tile(R.string.vr_center_button, press = onCenter),
         ),
         listOf(
             Tile(R.string.hs_brightness, min = 0.2f, get = s::lookBrightness, set = { s.lookBrightness = it }, words = { percent(s.lookBrightness) }),
             Tile(R.string.hs_contrast, min = 0.7f, max = 1.5f, get = s::lookContrast, set = { s.lookContrast = it }, words = { percent(s.lookContrast) }),
             Tile(R.string.hs_color, max = 1.6f, get = s::lookColor, set = { s.lookColor = it }, words = { percent(s.lookColor) }),
+            Tile(R.string.hand_menu, press = onMenu),
             Tile(R.string.quick_done, press = onDone),
         ),
     )
@@ -97,7 +100,7 @@ class QuickPanel(
         }
         setPadding(dpi(5f), dpi(5f), dpi(5f), dpi(5f))
         for (r in rows) addView(LinearLayout(ctx).apply {
-            for (t in r) addView(t, LinearLayout.LayoutParams(dpi(186f), dpi(62f)).apply { setMargins(dpi(4f), dpi(4f), dpi(4f), dpi(4f)) })
+            for (t in r) addView(t, LinearLayout.LayoutParams(dpi(174f), dpi(66f)).apply { setMargins(dpi(4f), dpi(4f), dpi(4f), dpi(4f)) })
         })
     }
     private val dot = View(ctx).apply {

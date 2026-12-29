@@ -138,7 +138,6 @@
     <string name="vr_3d_amount">3D strength</string>
     <string name="vr_record_detail">Or pinch your left palm and slide right. A on the right controller. Can add delay: about 1 ms, more on a hot headset</string>
     <string name="vr_record_stop">Stop</string>
-    <string name="vr_close_menu">Close menu</string>
     <string name="vr_center">Center the screen</string>
     <string name="vr_center_detail">Straight ahead of you again. Also in the palm menu, or B on the right controller</string>
     <string name="vr_center_button">Center</string>
@@ -252,6 +251,12 @@
     <string name="hand_tips_buttons">Menu: left menu button\nRecord: A\nCenter the screen: B</string>
     <string name="hand_panel">Point at a setting, pinch and slide sideways</string>
     <!-- the settings at hand (QuickPanel): short, each on a small tile -->
+    <!-- along the bottom of a headset's menu (HeadsetBar): short, five to a row -->
+    <string name="bar_watch">Watch</string>
+    <string name="bar_room_on">See the room</string>
+    <string name="bar_room_off">Hide the room</string>
+    <string name="a11y_page_up">Page up</string>
+    <string name="a11y_page_down">Page down</string>
     <string name="quick_curve">Curve</string>
     <string name="quick_corners">Dark corners</string>
     <string name="quick_done">Done</string>

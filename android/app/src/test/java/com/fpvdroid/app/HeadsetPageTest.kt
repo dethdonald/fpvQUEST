@@ -18,20 +18,31 @@ import kotlin.math.roundToInt
 /** The headset's View tab ([HeadsetPage]): what its controls set, and each of its sections as a PNG (as [MenuScreenshotTest]). */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [35], qualifiers = "w960dp-h600dp-land-xhdpi")
+@Config(sdk = [35], qualifiers = "w1100dp-h760dp-land-xhdpi")
 class HeadsetPageTest {
+    /** As the headset's window draws it (QuestMenuActivity). */
+    class Window : android.app.Activity() {
+        override fun attachBaseContext(base: Context) {
+            super.attachBaseContext(base)
+            if (base.resources.configuration.screenHeightDp >= 600) drawForAHeadset()   // (else a test of what is over the picture)
+        }
+    }
+
     private class Heard : MenuView.Listener {
         var views = 0
         var centered = 0
         override fun onTune() {}
-        override fun onScan() {}
-        override fun onRecord() {}
+        var scans = 0
+        var closes = 0
+        var records = 0
+        override fun onScan() { scans++ }
+        override fun onRecord() { records++ }
         override fun onView() { views++ }
         override fun onPicture() {}
         override fun onSignal() {}
         override fun onPeek(on: Boolean) {}
         override fun onStatusAction() {}
-        override fun onClose() {}
+        override fun onClose() { closes++ }
         override fun onCenter() { centered++ }
         var checks = 0
         override fun onCheckAdapter() { checks++ }
@@ -42,7 +53,7 @@ class HeadsetPageTest {
     }
 
     private val heard = Heard()
-    private val activity = Robolectric.buildActivity(MenuScreenshotTest.MenuActivity::class.java).setup().get()
+    private val activity = Robolectric.buildActivity(Window::class.java).setup().get()
     private val s = Settings(activity.getSharedPreferences("headset", Context.MODE_PRIVATE), headset = true)
     private val menu = MenuView(activity, s, heard).also {
         activity.setContentView(it)
@@ -79,10 +90,10 @@ class HeadsetPageTest {
 
     @Test fun sections() {
         val d = activity.resources.displayMetrics.density
-        shoot("headset-menu", menu, (960 * d).roundToInt(), (600 * d).roundToInt())
+        shoot("headset-menu", menu, 2200, 1520)
         for ((i, n) in listOf("screen", "eyes", "comfort", "control", "adapter", "app").withIndex()) {
             page.show(i)
-            shoot("headset-$n", page.page, (700 * d).roundToInt(), 0)
+            shoot("headset-$n", page.page, (590 * d).roundToInt(), 0)
         }
     }
 
@@ -102,7 +113,7 @@ class HeadsetPageTest {
         live()
         for (t in Tab.entries) {
             menu.showTab(t, animate = false)
-            shoot("headset-tab-${t.name.lowercase()}", menu, (960 * d).roundToInt(), (600 * d).roundToInt())
+            shoot("headset-tab-${t.name.lowercase()}", menu, 2200, 1520)
         }
     }
 
@@ -267,7 +278,7 @@ class HeadsetPageTest {
         val dp = activity.resources.displayMetrics.density
         page.show(3)
         fun lay() {
-            f.measure(View.MeasureSpec.makeMeasureSpec((960 * dp).roundToInt(), View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec((600 * dp).roundToInt(), View.MeasureSpec.EXACTLY))
+            f.measure(View.MeasureSpec.makeMeasureSpec(2200, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(1520, View.MeasureSpec.EXACTLY))
             f.layout(0, 0, f.measuredWidth, f.measuredHeight)
         }
         lay()
@@ -296,7 +307,7 @@ class HeadsetPageTest {
         assertEquals(0, scroller.scrollY)
         // the outline is what will be pressed
         send(android.view.MotionEvent.ACTION_HOVER_MOVE, hands.exactCenterX(), hands.exactCenterY(), hover = true)
-        shoot("headset-menu-pointed", f, (960 * dp).roundToInt(), (600 * dp).roundToInt())
+        shoot("headset-menu-pointed", f, 2200, 1520)
         // beside a button: the button
         val center = box(all(row(R.string.vr_center)).filterIsInstance<PillButton>().single())
         val was = heard.centered
@@ -330,6 +341,43 @@ class HeadsetPageTest {
         val at = box(slide)
         press(at.left + slide.xOf(s.screenDeg), at.exactCenterY() + 3 * dp, *Array(10) { 6f * (it + 1) to 0f })
         assertEquals(true, s.screenDeg > Headset.SIZE + 10)
+    }
+
+    /** The bar along the bottom, on every tab; and the buttons that turn a page. */
+    @Test fun bar() {
+        live()
+        shoot("headset-menu-channel", menu.also { it.showTab(Tab.CHANNEL, animate = false) }, 2200, 1520)
+        menu.showTab(Tab.VIEW, animate = false)
+        fun idle() = org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(1))
+        val bar = all(menu).filterIsInstance<HeadsetBar>().single()
+        fun press(words: Int) = all(bar).filterIsInstance<PillButton>().first { it.text.toString() == text(words) }.also {
+            // (Meta's 60 dp for what matters, in the window's own dp)
+            assertEquals(true, it.height >= 60 * 2 && it.width >= 60 * 2)
+            it.performClick()
+        }
+        press(R.string.record)
+        press(R.string.vr_center_button)
+        press(R.string.bar_room_on)
+        assertEquals(true, s.passthrough)
+        press(R.string.bar_room_off)
+        assertEquals(false, s.passthrough)
+        press(R.string.bar_watch)
+        assertEquals(listOf(1, 1, 1), listOf(heard.records, heard.centered, heard.closes))
+        press(R.string.scan)
+        assertEquals(1, heard.scans)
+        menu.showTab(Tab.VIEW, animate = false)
+        page.show(0)
+        menu.measure(View.MeasureSpec.makeMeasureSpec(2200, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(1520, View.MeasureSpec.EXACTLY))
+        menu.layout(0, 0, 2200, 1520)
+        idle()
+        val scroller = generateSequence(page.page as View) { it.parent as? View }.first { it is android.widget.ScrollView }
+        val up = all(menu).first { it.contentDescription == text(R.string.a11y_page_up) }
+        val down = all(menu).first { it.contentDescription == text(R.string.a11y_page_down) }
+        assertEquals(listOf(false, true), listOf(up.isEnabled, down.isEnabled))
+        scroller.scrollTo(0, 100_000)
+        assertEquals(listOf(true, false), listOf(up.isEnabled, down.isEnabled))
+        menu.close()
+        assertEquals(View.GONE, bar.visibility)   // nothing of it over the picture
     }
 
     @Test fun adapterFollowsWhatIsPluggedIn() {

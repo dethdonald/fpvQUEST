@@ -236,6 +236,11 @@ class MenuView(ctx: Context, private val s: Settings, private val on: Listener) 
     private val stats = label(ctx, "", 12.5f, Skin.TEXT_2)
     private lateinit var devOptions: DevOptions
 
+    // a headset's menu: the bar along the bottom, and the buttons that turn a page that is higher than its card
+    private var bar: HeadsetBar? = null
+    private val pageUp = PillButton(ctx, "\u2191").apply { contentDescription = str(R.string.a11y_page_up); setOnClickListener { turnPage(-1) } }
+    private val pageDown = PillButton(ctx, "\u2193").apply { contentDescription = str(R.string.a11y_page_down); setOnClickListener { turnPage(1) } }
+
     // Everything the pages read while they are built has to be declared above this point: Kotlin runs property
     // initialisers and init blocks in the order they are written.
     private val fitWords = listOf(R.string.scaling_fit_detail, R.string.scaling_stretch_detail, R.string.scaling_crop_detail)
@@ -275,6 +280,15 @@ class MenuView(ctx: Context, private val s: Settings, private val on: Listener) 
         body.addView(rail, LinearLayout.LayoutParams(dpi(RAIL_DP), -1))
         body.addView(card, LinearLayout.LayoutParams(0, -1, 1f).apply { marginStart = dpi(12f) })
         group.addView(body, LinearLayout.LayoutParams(-1, 0, 1f))
+        if (s.headset) bar = HeadsetBar(ctx, s, on, scan = {
+            showTab(Tab.CHANNEL)   // where what it finds comes up
+            on.onScan()
+        }, changed = {
+            headsetPage?.build()
+            render(state)
+        }).also {
+            group.addView(it, LinearLayout.LayoutParams(-1, dpi(HeadsetBar.HEIGHT_DP)).apply { topMargin = dpi(HeadsetBar.ABOVE_DP) })
+        }
         addView(group, LayoutParams(-1, -1, Gravity.CENTER))
         // over the closed menu, the whole screen, so that its Record button receives its own taps (where it lies:
         // placeInfo); a touch anywhere else goes through it
@@ -322,7 +336,8 @@ class MenuView(ctx: Context, private val s: Settings, private val on: Listener) 
         val ends = (base * VERTICAL_MARGIN).roundToInt()
         group.setPadding(max(base, cutLeft + dpi(8f)), ends, max(base, cutRight + dpi(8f)), ends)
         placeInfo(MeasureSpec.getSize(w), MeasureSpec.getSize(h))
-        val cardHeight = lp.height - group.paddingTop - group.paddingBottom - dpi(STATUS_ROW_DP)
+        val under = if (bar?.visibility == View.VISIBLE) dpi(HeadsetBar.HEIGHT_DP) + dpi(HeadsetBar.ABOVE_DP) else 0
+        val cardHeight = lp.height - group.paddingTop - group.paddingBottom - dpi(STATUS_ROW_DP) - under
         fitRail(cardHeight - rail.paddingTop - rail.paddingBottom)
         // two rows, or three for HDZero's Raceband (lower, down to TILE_MIN_DP, so that the scan row still fits)
         val rows = tileRows.count { it.visibility == View.VISIBLE }
@@ -334,6 +349,10 @@ class MenuView(ctx: Context, private val s: Settings, private val on: Listener) 
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         super.onLayout(changed, l, t, r, b)
+        if (s.headset) {
+            post(::syncPaging)
+            return   // no preview there: the picture itself is beside the window
+        }
         railPanel.hole(Rect().also(previewBox::getHitRect), preview.radius)   // (the box is the rail's own child)
         placePreview()
     }
@@ -363,6 +382,7 @@ class MenuView(ctx: Context, private val s: Settings, private val on: Listener) 
      * slide has it.
      */
     private fun placePreview() {
+        if (s.headset) return
         val at = Rect(0, 0, preview.width, preview.height)
         offsetDescendantRectToMyCoords(preview, at)
         at.offset(0, body.translationY.roundToInt())
@@ -440,6 +460,16 @@ class MenuView(ctx: Context, private val s: Settings, private val on: Listener) 
             marginEnd = dpi(11f)
             marginStart = dpi(11f)
         })
+        if (s.headset) {   // in the preview's place: a page up or down, and the status
+            box.visibility = View.GONE
+            val turns = LinearLayout(context)
+            turns.addView(pageUp, LinearLayout.LayoutParams(0, -1, 1f))
+            turns.addView(pageDown, LinearLayout.LayoutParams(0, -1, 1f).apply { marginStart = dpi(8f) })
+            whole.addView(turns, LinearLayout.LayoutParams(-1, dpi(TURN_DP)).apply { topMargin = dpi(PREVIEW_GAP_DP) })
+            box.removeView(badge)
+            badge.setPadding(dpi(14f), 0, dpi(6f), 0)
+            whole.addView(badge, LinearLayout.LayoutParams(-1, dpi(BADGE_DP)))
+        }
         whole.addView(box, LinearLayout.LayoutParams(-1, dpi(PREVIEW_MIN_DP)).apply { topMargin = dpi(PREVIEW_GAP_DP) })
         return whole
     }
@@ -450,6 +480,12 @@ class MenuView(ctx: Context, private val s: Settings, private val on: Listener) 
      * Should that still be too much, the preview gives way, down to [PREVIEW_MIN_DP]; then the tabs scroll.
      */
     private fun fitRail(height: Int) {
+        if (s.headset) {
+            val room = height - dpi(PREVIEW_GAP_DP) - dpi(TURN_DP) - dpi(BADGE_DP) - (tabViews.size - 1) * dpi(TAB_GAP_DP)
+            val tab = (room / tabViews.size).coerceIn(dpi(TAB_MIN_DP), dpi(HEADSET_TAB_DP))
+            for (t in tabViews) if (t.layoutParams.height != tab) t.layoutParams.height = tab
+            return
+        }
         val least = dpi(PREVIEW_MIN_DP)
         val shape = max(least, ((dpi(RAIL_DP) - rail.paddingLeft - rail.paddingRight) / s.aspect).roundToInt())
         val room = height - dpi(PREVIEW_GAP_DP) - (tabViews.size - 1) * dpi(TAB_GAP_DP)   // the tabs' and the preview's
@@ -463,6 +499,7 @@ class MenuView(ctx: Context, private val s: Settings, private val on: Listener) 
         endPeek()
         val was = tab
         tab = to
+        if (s.headset) post(::syncPaging)
         if (to == Tab.DVR) {
             dvrPage.sync()
             on.onDvrCount()
@@ -494,7 +531,22 @@ class MenuView(ctx: Context, private val s: Settings, private val on: Listener) 
         }
     }
 
+    /** A headset's: most of a page up or down (a pinch pulled far enough scrolls it too). */
+    private fun turnPage(way: Int) {
+        val p = pageScrollers[tab.ordinal]
+        p.smoothScrollBy(0, way * p.height * 3 / 4)
+    }
+
+    private fun syncPaging() {
+        val p = pageScrollers[tab.ordinal]
+        val up = p.canScrollVertically(-1)
+        val down = p.canScrollVertically(1)
+        if (pageUp.isEnabled != up) pageUp.isEnabled = up
+        if (pageDown.isEnabled != down) pageDown.isEnabled = down
+    }
+
     private fun scrolling(content: View) = ScrollView(context).apply {
+        if (s.headset) setOnScrollChangeListener { _, _, _, _, _ -> syncPaging() }
         isVerticalScrollBarEnabled = false
         overScrollMode = View.OVER_SCROLL_NEVER
         isFillViewport = true
@@ -918,6 +970,10 @@ class MenuView(ctx: Context, private val s: Settings, private val on: Listener) 
         const val TAB_DP = 42f
         const val TAB_MIN_DP = 30f
         const val TAB_GAP_DP = 2f
+        /** On a headset (dp): a tab at its highest, the buttons that turn the page, and the status under them. */
+        const val HEADSET_TAB_DP = 60f
+        const val TURN_DP = 48f
+        const val BADGE_DP = 32f
         /** The preview is no lower than this (dp), and sits at least this far below the tabs. */
         const val PREVIEW_MIN_DP = 64f
         const val PREVIEW_GAP_DP = 8f
@@ -951,6 +1007,11 @@ class MenuView(ctx: Context, private val s: Settings, private val on: Listener) 
         if (standardChanged && tab == Tab.DVR) dvrPage.sync()
         statusLine.render(state, isOpen)
         infoLine.render(state, isOpen, s.goggles && !s.headset, s.infoDetail)
+        bar?.let {
+            val v = if (isOpen) View.VISIBLE else View.GONE
+            if (it.visibility != v) it.visibility = v
+            it.render(state)
+        }
         if (isOpen) renderBody(state)   // closed, the rest is not on screen: open() catches it up
     }
 
@@ -965,7 +1026,7 @@ class MenuView(ctx: Context, private val s: Settings, private val on: Listener) 
         })
         // a locked picture speaks for itself: over it only the dot
         if (statusTitle.text.toString() != st.headline) statusTitle.text = st.headline
-        statusTitle.visibility = if (st.locked || st.headline.isEmpty()) View.GONE else View.VISIBLE
+        statusTitle.visibility = if ((st.locked && !s.headset) || st.headline.isEmpty()) View.GONE else View.VISIBLE
 
         scanButton.isEnabled = st.radioReady && !st.scanning
         scanButton.text = str(if (st.scanning) R.string.scan_running else R.string.scan)
