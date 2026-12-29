@@ -103,13 +103,16 @@ jobs:
       - uses: DeterminateSystems/magic-nix-cache-action@v15
         with:
           use-flakehub: false
-      - uses: actions/cache/restore@v4
+      # (a copy of its own: what the tests need is not in the build's)
+      - uses: actions/cache@v4
         with:
           path: |
             ~/.gradle/caches
             ~/.gradle/wrapper
-          key: gradle-${{ hashFiles('android/**/*.kts', 'android/gradle.properties') }}
-          restore-keys: gradle-
+          key: gradle-tests-${{ hashFiles('android/**/*.kts', 'android/gradle.properties') }}
+          restore-keys: |
+            gradle-tests-
+            gradle-
       # (the plugins' servers refuse now and then: they are asked for by themselves first, a few times)
       - run: nix-shell --run "cd android && for i in 1 2 3 4; do gradle --no-daemon help -q && break; sleep 20; done"
       # (... and so may the servers of what the tests need: again then, but not for a test that failed)
