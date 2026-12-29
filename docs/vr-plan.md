@@ -59,6 +59,20 @@ that draws the picture anyway.
 Next, on a headset: `screen: strips go up twice a refresh` and `xr: threads told to be urgent` in the log, then the
 delay itself by a flashing LED and a 240 fps camera.
 
+## The menu by hand, 2026-12-28
+
+After the first report from a headset: some settings were hard to press. What was changed, and where it is from:
+
+- **Steady presses** (`SteadyFrame.kt`): a pinch may move 24 dp before the page scrolls; a press beside a control counts for
+  the nearest within 22 dp (Meta's "hit slop"); one that slips as the fingers close counts for what was pointed at; what
+  would be pressed is outlined.
+- **Sizes**: Meta asks for hit targets of 48 dp at least and 60 for primary controls. The window is 1100 x 760 dp, drawn 1.3
+  times a phone's size: tabs, the bar and the steppers are over 60, the rest 48 or more.
+- **A bar along the bottom** on every tab (`HeadsetBar.kt`): Watch, Scan, Center, Record, the room. Virtual Desktop opens its
+  quick settings under its screen, SKYBOX shows a mini bar for hands, visionOS keeps playback controls under the window.
+- **Buttons that turn a page**, where the phone's menu had its preview: a long pull is hard work by hand.
+- Center and Menu among the settings at hand (`QuickPanel.kt`).
+
 ## Order
 
 1. **Screen, eyes, comfort, center** (this stage).

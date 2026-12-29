@@ -26,6 +26,7 @@ class SteadyFrame(ctx: Context) : FrameLayout(ctx) {
 
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private var lit: RectF? = null
+    private var litRow = false             // ... a whole row of words, which the line goes round
     private var pressed = false
     private val unlight = Runnable { light(null) }
 
@@ -40,9 +41,10 @@ class SteadyFrame(ctx: Context) : FrameLayout(ctx) {
     private var still = false
     private var slider = false
 
-    private fun light(box: RectF?) {
-        if (box == lit) return
-        lit = box
+    private fun light(on: Spot?) {
+        if (on?.box == lit) return
+        lit = on?.box
+        litRow = on?.view is SettingRow
         invalidate()
     }
 
@@ -53,7 +55,7 @@ class SteadyFrame(ctx: Context) : FrameLayout(ctx) {
             removeCallbacks(unlight)
             trail.addLast(At(e.eventTime, e.x, e.y))
             while (trail.size > 1 && e.eventTime - trail.first().t > TRAIL_MS) trail.removeFirst()
-            light(spotAt(e.x, e.y)?.box)
+            light(spotAt(e.x, e.y))
         }
         return super.dispatchHoverEvent(e)
     }
@@ -76,7 +78,7 @@ class SteadyFrame(ctx: Context) : FrameLayout(ctx) {
                 slider = on?.view is Slider
                 still = true
                 pressed = true
-                lit = on?.box
+                light(on)
                 invalidate()
             }
             MotionEvent.ACTION_MOVE -> if (still) {
@@ -154,8 +156,9 @@ class SteadyFrame(ctx: Context) : FrameLayout(ctx) {
         val b = lit ?: return
         paint.color = if (pressed) Skin.ACCENT else Skin.TEXT
         paint.strokeWidth = dp(if (pressed) 3f else 2f)
-        val r = minOf(b.height() / 2, dp(24f))
-        c.drawRoundRect(b.left + dp(1f), b.top + dp(1f), b.right - dp(1f), b.bottom - dp(1f), r, r, paint)
+        val r = minOf(b.height() / 2, dp(if (litRow) 14f else 24f))
+        val out = dp(if (litRow) 11f else -1f)
+        c.drawRoundRect(b.left - out, b.top + dp(1f), b.right + out, b.bottom - dp(1f), r, r, paint)
     }
 
     companion object {

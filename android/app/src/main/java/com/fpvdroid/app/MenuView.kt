@@ -238,8 +238,8 @@ class MenuView(ctx: Context, private val s: Settings, private val on: Listener) 
 
     // a headset's menu: the bar along the bottom, and the buttons that turn a page that is higher than its card
     private var bar: HeadsetBar? = null
-    private val pageUp = PillButton(ctx, "\u2191").apply { contentDescription = str(R.string.a11y_page_up); setOnClickListener { turnPage(-1) } }
-    private val pageDown = PillButton(ctx, "\u2193").apply { contentDescription = str(R.string.a11y_page_down); setOnClickListener { turnPage(1) } }
+    private val pageUp = PillButton(ctx, "\u2191").apply { textSize = 24f; contentDescription = str(R.string.a11y_page_up); setOnClickListener { turnPage(-1) } }
+    private val pageDown = PillButton(ctx, "\u2193").apply { textSize = 24f; contentDescription = str(R.string.a11y_page_down); setOnClickListener { turnPage(1) } }
 
     // Everything the pages read while they are built has to be declared above this point: Kotlin runs property
     // initialisers and init blocks in the order they are written.
@@ -342,7 +342,7 @@ class MenuView(ctx: Context, private val s: Settings, private val on: Listener) 
         // two rows, or three for HDZero's Raceband (lower, down to TILE_MIN_DP, so that the scan row still fits)
         val rows = tileRows.count { it.visibility == View.VISIBLE }
         val tileHeight = ((cardHeight - dpi(CHANNEL_PAGE_REST) - (rows - 1) * dpi(TILE_GAP_DP)) / rows)
-            .coerceIn(dpi(if (rows > 2) TILE_MIN_DP else 56f), dpi(84f))
+            .coerceIn(dpi(if (rows > 2) TILE_MIN_DP else 56f), dpi(if (s.headset) 150f else 84f))
         for (r in tileRows) r.layoutParams.height = tileHeight
         super.onMeasure(w, h)
     }
@@ -681,6 +681,7 @@ class MenuView(ctx: Context, private val s: Settings, private val on: Listener) 
         val scan = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         scanButton = PillButton(context, str(R.string.scan)).apply { setOnClickListener { on.onScan() } }
         scan.addView(scanButton, LinearLayout.LayoutParams(-2, dpi(SCAN_ROW_DP)))
+        if (s.headset) scanButton.visibility = View.GONE   // it is on the bar
         scan.addView(scanText, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dpi(14f) })
         val chips = HorizontalScrollView(context).apply {
             isHorizontalScrollBarEnabled = false
@@ -1034,7 +1035,7 @@ class MenuView(ctx: Context, private val s: Settings, private val on: Listener) 
             st.scanning -> str(R.string.scan_progress, st.scanStep, st.scanSteps)
             !st.radioReady -> ""
             st.scanFoundNothing -> str(R.string.scan_found_nothing)
-            st.found.isEmpty() -> str(R.string.scan_hint)
+            st.found.isEmpty() -> str(if (s.headset) R.string.scan_hint_bar else R.string.scan_hint)
             else -> ""
         }
         if (scanText.text.toString() != words) scanText.text = words
