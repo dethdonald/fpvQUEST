@@ -62,7 +62,7 @@ class QuestMenuActivity : Activity() {
             return
         }
         shown = this
-        val root = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
+        val root = SteadyFrame(this).apply { setBackgroundColor(Color.BLACK) }
         // the preview, which on the phone has the picture: here a word on what a press on it does
         val note = label(this, getString(R.string.vr_close_menu), 13.5f, Skin.TEXT_2).apply { gravity = Gravity.CENTER }
         root.addView(note, FrameLayout.LayoutParams(0, 0))

@@ -314,7 +314,8 @@ class MenuView(ctx: Context, private val s: Settings, private val on: Listener) 
     override fun onMeasure(w: Int, h: Int) {
         val lp = group.layoutParams
         lp.width = min(MeasureSpec.getSize(w), dpi(1010f))
-        lp.height = min(MeasureSpec.getSize(h), dpi(HEIGHT_DP))
+        // (a headset's window has the height for more rows: less to scroll)
+        lp.height = min(MeasureSpec.getSize(h), dpi(if (s.headset && isOpen) HEADSET_HEIGHT_DP else HEIGHT_DP))
         // the margin round the menu (the status's line inside it at the top): less of it on a short screen, where
         // every line counts, and above and below a third less again than at the sides
         val base = dpi(if (lp.height < dpi(SHORT_DP)) 12f else 18f)
@@ -903,6 +904,8 @@ class MenuView(ctx: Context, private val s: Settings, private val on: Listener) 
         const val RAIL_DP = 204f
         /** The menu is no higher than this (dp), and has room for all its words down to this wide ([uiScale] uses both). */
         const val HEIGHT_DP = 470f
+        /** ... and in a headset's window. */
+        private const val HEADSET_HEIGHT_DP = 620f
         const val LEAST_WIDTH_DP = 760f
         /** A screen lower than this is short: most phones held sideways are, by a little. */
         const val SHORT_DP = 400f

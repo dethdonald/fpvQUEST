@@ -346,6 +346,9 @@ class Segmented(ctx: Context, private val labels: List<String>, selected: Int, p
     var selected = selected
         private set
 
+    /** How many there are to choose from, each as wide as the next. */
+    val count get() = labels.size
+
     /** Move to [index] without telling the listener. */
     fun select(index: Int, animate: Boolean = true) {
         if (index == selected && anim == null) return

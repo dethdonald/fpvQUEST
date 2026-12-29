@@ -259,6 +259,79 @@ class HeadsetPageTest {
         assertEquals(-0.5, Math.toDegrees(s.screenYaw.toDouble()), 1e-3)
     }
 
+    /** The menu worked by a pinch (SteadyFrame): one that trembles, misses by a little, or slips as the fingers close. */
+    @Test fun pinches() {
+        (menu.parent as ViewGroup).removeView(menu)
+        val f = SteadyFrame(activity).apply { addView(menu, android.widget.FrameLayout.LayoutParams(-1, -1)) }
+        activity.setContentView(f)
+        val dp = activity.resources.displayMetrics.density
+        page.show(3)
+        fun lay() {
+            f.measure(View.MeasureSpec.makeMeasureSpec((960 * dp).roundToInt(), View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec((600 * dp).roundToInt(), View.MeasureSpec.EXACTLY))
+            f.layout(0, 0, f.measuredWidth, f.measuredHeight)
+        }
+        lay()
+        var now = 10_000L
+        var began = 0L
+        fun send(action: Int, x: Float, y: Float, hover: Boolean = false) {
+            val e = android.view.MotionEvent.obtain(began, now, action, x, y, 0)
+            if (hover) f.dispatchHoverEvent(e) else f.dispatchTouchEvent(e)
+            e.recycle()
+            now += 16
+        }
+        fun press(x: Float, y: Float, vararg by: Pair<Float, Float>) {
+            began = now
+            send(android.view.MotionEvent.ACTION_DOWN, x, y)
+            for ((dx, dy) in by) send(android.view.MotionEvent.ACTION_MOVE, x + dx * dp, y + dy * dp)
+            val (dx, dy) = by.lastOrNull() ?: (0f to 0f)
+            send(android.view.MotionEvent.ACTION_UP, x + dx * dp, y + dy * dp)
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(1))
+        }
+        fun box(v: View) = android.graphics.Rect(0, 0, v.width, v.height).also { f.offsetDescendantRectToMyCoords(v, it) }
+        val scroller = generateSequence(page.page as View) { it.parent as? View }.first { it is android.widget.ScrollView }
+        // a trembling pinch on a switch's row: it turns, and the page stays
+        val hands = box(row(R.string.vr_hands))
+        press(hands.left + 40 * dp, hands.exactCenterY(), 5f to 14f, -3f to 20f, 4f to -12f)
+        assertEquals(false, s.hands)
+        assertEquals(0, scroller.scrollY)
+        // the outline is what will be pressed
+        send(android.view.MotionEvent.ACTION_HOVER_MOVE, hands.exactCenterX(), hands.exactCenterY(), hover = true)
+        shoot("headset-menu-pointed", f, (960 * dp).roundToInt(), (600 * dp).roundToInt())
+        // beside a button: the button
+        val center = box(all(row(R.string.vr_center)).filterIsInstance<PillButton>().single())
+        val was = heard.centered
+        press(center.right + 12 * dp, center.bottom + 4 * dp)
+        assertEquals(was + 1, heard.centered)
+        // pointed at one choice, and slipped onto the next as the fingers closed
+        val moves = box(all(row(R.string.hs_moves)).filterIsInstance<Segmented>().single())
+        repeat(12) { send(android.view.MotionEvent.ACTION_HOVER_MOVE, moves.exactCenterX() + 20 * dp, moves.exactCenterY(), hover = true) }
+        repeat(3) { send(android.view.MotionEvent.ACTION_HOVER_MOVE, moves.exactCenterX() - 8 * dp, moves.exactCenterY(), hover = true) }
+        press(moves.exactCenterX() - 10 * dp, moves.exactCenterY())
+        assertEquals(true, s.pinned)
+        // ... and pressed there with no slip, that one
+        now += 1000
+        press(moves.exactCenterX() - 10 * dp, moves.exactCenterY())
+        assertEquals(false, s.pinned)
+        // far from any: nothing
+        val before = heard.views
+        press(3 * dp, 3 * dp)
+        assertEquals(before, heard.views)
+        // a pull is still a scroll, wherever it begins, and turns nothing
+        val pass = s.passthrough
+        page.show(0)
+        lay()
+        val y = box(row(R.string.vr_screen_size)).exactCenterY()
+        press(hands.left + 40 * dp, y, *Array(12) { 0f to -10f * (it + 1) })
+        assertEquals(true, scroller.scrollY > 40 * dp)
+        assertEquals(pass, s.passthrough)
+        // a slider still goes with the hand
+        scroller.scrollTo(0, 0)
+        val slide = all(row(R.string.vr_screen_size)).filterIsInstance<Slider>().single()
+        val at = box(slide)
+        press(at.left + slide.xOf(s.screenDeg), at.exactCenterY() + 3 * dp, *Array(10) { 6f * (it + 1) to 0f })
+        assertEquals(true, s.screenDeg > Headset.SIZE + 10)
+    }
+
     @Test fun adapterFollowsWhatIsPluggedIn() {
         page.show(4)
         fun says(words: String) = all().any { it is android.widget.TextView && it.text.toString() == words }

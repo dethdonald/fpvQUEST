@@ -87,6 +87,9 @@ them back). A hand that holds a Quest controller or your radio does nothing. The
 and side by side: at once if you pinch the sticks, after a second of holding still if you use your thumbs. Take a hand off
 it and that hand works again. Holding Quest's own recenter centers this screen too.
 
+**In the menu**, what a pinch would press is outlined. A press next to a control counts for it, and a hand that trembles
+neither scrolls the page nor loses the press; to scroll, pull it further.
+
 **Updates:** the app looks for a newer build here as it starts. **View > App > App update** downloads and installs it; the
 headset asks you to confirm, and the first time to allow installs from this app.
 
