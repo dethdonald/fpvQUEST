@@ -39,6 +39,7 @@ class QuestActivity : MainActivity() {
     private lateinit var quick: QuickPanel   // ... and the settings at hand
     private var recording: RecordState = RecordState.Off
     private var inFront = false              // no window is opened while the scene is not in front
+    private var placedFor: ViewOpts? = null  // the picture's shape the scene was last told
     private var greeted = false              // the menu has been opened by itself, once
 
     override fun menus() = if (menu === flightMenu) listOf(flightMenu) else listOf(menu, flightMenu)
@@ -90,6 +91,7 @@ class QuestActivity : MainActivity() {
 
     // (while the menu's window is up Horizon draws hands of its own: ours would be a second pair)
     private fun placeScreen() = settings.let { val on = pictureBox(16f, 9f, it.view)
+        placedFor = it.view
         QuestXr.setView(it.passthrough, it.pinned, it.hands, it.showHands && menu === flightMenu, it.screenDeg, it.screenM, it.screenYaw, it.screenPitch,
         it.curve, it.stretchW, it.stretchH, Headset.eyes(it),
         (on.right - on.left) / 16f, (on.bottom - on.top) / 9f) }
@@ -117,6 +119,7 @@ class QuestActivity : MainActivity() {
 
     override fun shown(st: MenuState) {
         updater?.recording = st.record is RecordState.Recording
+        if (settings.view != placedFor) placeScreen()   // the picture took another shape by itself
         if (st.record != recording) {
             recording = st.record
             if (::cues.isInitialized) cues.record = recording
