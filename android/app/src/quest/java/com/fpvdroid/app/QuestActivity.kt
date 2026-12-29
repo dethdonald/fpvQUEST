@@ -88,8 +88,11 @@ class QuestActivity : MainActivity() {
         flightMenu = over              // on show once the scene has given its surface (onXrSurfaces)
     }
 
-    private fun placeScreen() = settings.let { QuestXr.setView(it.passthrough, it.pinned, it.hands, it.showHands, it.screenDeg, it.screenM, it.screenYaw, it.screenPitch,
-        it.curve, it.stretchW, it.stretchH, Headset.eyes(it)) }
+    // (while the menu's window is up Horizon draws hands of its own: ours would be a second pair)
+    private fun placeScreen() = settings.let { val on = pictureBox(16f, 9f, it.view)
+        QuestXr.setView(it.passthrough, it.pinned, it.hands, it.showHands && menu === flightMenu, it.screenDeg, it.screenM, it.screenYaw, it.screenPitch,
+        it.curve, it.stretchW, it.stretchH, Headset.eyes(it),
+        (on.right - on.left) / 16f, (on.bottom - on.top) / 9f) }
 
     override fun onView() {
         super.onView()
@@ -135,6 +138,7 @@ class QuestActivity : MainActivity() {
     /** The window is up with [of], an open menu: it is the app's from here on. */
     internal fun menuUp(of: MenuView) {
         menu = of
+        placeScreen()
         fillMenu()
         refresh()
     }

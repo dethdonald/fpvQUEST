@@ -126,12 +126,12 @@ JNIEXPORT void JNICALL Java_com_fpvdroid_app_QuestXr_stop(JNIEnv*, jclass) {
 JNIEXPORT void JNICALL Java_com_fpvdroid_app_QuestXr_setView(JNIEnv* env, jclass, jboolean passthrough,
                                                              jboolean pinned, jboolean hands, jboolean show_hands, jfloat deg, jfloat m,
                                                              jfloat yaw, jfloat pitch, jfloat curve, jfloat wide,
-                                                             jfloat high, jfloatArray eyes) {
+                                                             jfloat high, jfloatArray eyes, jfloat across, jfloat down) {
     float e[6] = {0, 0, 1, 0, 0, 1};   // QuestXr.kt: right, up (m) and size, the left eye's and the right's
     if (eyes && env->GetArrayLength(eyes) == 6) env->GetFloatArrayRegion(eyes, 0, 6, e);
     std::lock_guard<std::mutex> l(g_m);
     g_view = {bool(passthrough), bool(pinned), bool(hands), bool(show_hands), {deg, m, yaw, pitch}, curve, wide, high,
-              {{e[0], e[1], e[2]}, {e[3], e[4], e[5]}}};
+              {{e[0], e[1], e[2]}, {e[3], e[4], e[5]}}, across, down};
     if (g_screen) g_screen->set_view(g_view);
 }
 

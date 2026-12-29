@@ -119,6 +119,7 @@ struct XrScreen::Impl {
     // The hands as they are drawn over it all (LOCAL space): a swapchain of our own, both eyes side by side, made when
     // there is first a hand to show.
     HandLook looks[2];
+    XrPosef head_at{};                             // ... and the head then
     double radio_t[2] = {0, 0};                    // when each was last off the radio
     std::unique_ptr<HandDraw> hand_draw;
     XrSwapchain hand_chain = XR_NULL_HANDLE;
@@ -150,7 +151,7 @@ struct XrScreen::Impl {
     void handle_events();
     void hand_frame(XrTime t, View& v);
     bool make_hand_layer();
-    bool draw_hands(XrTime t, XrCompositionLayerProjectionView (&views)[2]);
+    bool draw_hands(XrTime t, const View& v, XrCompositionLayerProjectionView (&views)[2]);
     void button_frame();
     double frame_t = 0;   // this frame's time, s
     bool place(XrTime t, View& v);
@@ -544,6 +545,7 @@ void XrScreen::Impl::hand_frame(XrTime t, View& v) {
     const bool in_room = level && (head.locationFlags & XR_SPACE_LOCATION_POSITION_VALID_BIT);
     for (HandLook& look : looks) {
         look.shown &= in_room;
+        head_at = head.pose;
         if (!look.shown) continue;
         const pt::V3 o = v3(head.pose.position);
         for (pt::V3& p : look.joint) {
@@ -672,7 +674,7 @@ bool XrScreen::Impl::make_hand_layer() {
 }
 
 // The hands there are, into a picture of our own, as the eyes will see them at `t`. False: nothing to show.
-bool XrScreen::Impl::draw_hands(XrTime t, XrCompositionLayerProjectionView (&views)[2]) {
+bool XrScreen::Impl::draw_hands(XrTime t, const View& v, XrCompositionLayerProjectionView (&views)[2]) {
     if (!looks[0].shown && !looks[1].shown) return false;
     if (!hand_draw && (hand_tried || !make_hand_layer())) return false;
     XrViewLocateInfo li{XR_TYPE_VIEW_LOCATE_INFO};
@@ -696,7 +698,12 @@ bool XrScreen::Impl::draw_hands(XrTime t, XrCompositionLayerProjectionView (&vie
             as[e] = {{q4(eye[e].pose.orientation), v3(eye[e].pose.position)}, std::tan(f.angleLeft), std::tan(f.angleRight),
                      std::tan(f.angleUp), std::tan(f.angleDown)};
         }
-        hand_draw->draw(hand_images[image].image, as, looks);
+        // The room shows: beside the picture the wearer sees the hands themselves.
+        HandWindow window{passthrough_running, shown, v.across, v.down};
+        const XrVector3f& p = head_at.position;
+        const XrQuaternionf& q = head_at.orientation;
+        if (!shown_in_room) window.screen.at = seen_from(shown.at, p.x, p.y, p.z, q.x, q.y, q.z, q.w);
+        hand_draw->draw(hand_images[image].image, as, looks, window);
         glFlush();
     }
     if (XR_FAILED(xrReleaseSwapchainImage(hand_chain, nullptr)) || !ready) return false;
@@ -893,7 +900,7 @@ bool XrScreen::frame() {
         if (!(shared && alike)) layers[count++] = screen(1, 1, XR_EYE_VISIBILITY_RIGHT, d.picture, shared ? 0 : kEyeW, clear);
         layers[count++] = screen(2, 0, alike ? XR_EYE_VISIBILITY_BOTH : XR_EYE_VISIBILITY_LEFT, d.overlay, 0, true);
         if (!alike) layers[count++] = screen(3, 1, XR_EYE_VISIBILITY_RIGHT, d.overlay, 0, true);
-        if (d.draw_hands(fs.predictedDisplayTime, hand_views)) {
+        if (d.draw_hands(fs.predictedDisplayTime, v, hand_views)) {
             hand_layer.layerFlags = XR_COMPOSITION_LAYER_BLEND_TEXTURE_SOURCE_ALPHA_BIT;   // premultiplied
             hand_layer.space = d.local;
             hand_layer.viewCount = 2;

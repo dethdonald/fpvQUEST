@@ -9,7 +9,7 @@ object QuestXr {
     /** Ends the session and joins the thread. */
     @JvmStatic external fun stop()
     @JvmStatic external fun setView(passthrough: Boolean, pinned: Boolean, hands: Boolean, showHands: Boolean, sizeDeg: Float, distanceM: Float,
-                                     yaw: Float, pitch: Float, curve: Float, wide: Float, high: Float, eyes: FloatArray)
+                                     yaw: Float, pitch: Float, curve: Float, wide: Float, high: Float, eyes: FloatArray, across: Float, down: Float)
     /** The screen straight ahead again: the scene says where it is then (QuestActivity.onXrGrab). */
     @JvmStatic external fun center()
     /** Where the settings at hand are on the screen (0..1), and that they were closed (QuestActivity.onXrPanel). */

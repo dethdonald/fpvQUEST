@@ -30,6 +30,7 @@ struct View {
     float wide = 1, high = 1;   // the screen's sides, against the 16:9 that `at` gives it
     // Each eye's screen moved in its own plane (m), and its size: how the two pictures are lined up for the wearer.
     struct Eye { float right = 0, up = 0, scale = 1; } eye[2];
+    float across = 1, down = 1;   // how much of the screen the picture takes (a 4:3 one: three quarters across)
 };
 
 // What the hands are at, to be shown: PalmMenu's stage and choice, ScreenGrab's cue, and the choice made just now

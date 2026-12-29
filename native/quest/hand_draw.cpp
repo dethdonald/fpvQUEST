@@ -53,11 +53,34 @@ in vec3 normal;
 in vec3 away;
 in float tint;
 in float strength;
+uniform vec3 eye;
+uniform vec4 window;    // half its sides, m (x, y: 0, everywhere), the bend's radius (0: flat)
+uniform mat3 screen;    // the screen's axes: right, up, and out of it to the wearer
+uniform vec3 origin;    // its middle
 out vec4 colour;
+// How much of this is over the picture, as the eye sees it (panel_hand.hpp, pointed_at).
+float over() {
+    if (window.x <= 0.0) return 1.0;
+    vec3 o = (eye - origin) * screen, d = -normalize(away) * screen;
+    vec2 at;
+    if (window.z <= 0.0) {
+        if (d.z > -1e-5) return 0.0;
+        at = o.xy - d.xy * (o.z / d.z);
+    } else {
+        float z = o.z - window.z, a = dot(d.xz, d.xz), b = o.x * d.x + z * d.z, c = o.x * o.x + z * z - window.z * window.z;
+        float under = b * b - a * c;
+        if (under < 0.0 || a < 1e-9) return 0.0;
+        float t = (sqrt(under) - b) / a, deep = -(z + d.z * t);
+        if (t <= 0.0 || deep <= 0.0) return 0.0;
+        at = vec2(atan(o.x + d.x * t, deep) * window.z, o.y + d.y * t);
+    }
+    vec2 in_by = window.xy - abs(at);
+    return clamp(min(in_by.x, in_by.y) / 0.01 + 1.0, 0.0, 1.0);
+}
 void main() {
     float rim = 1.0 - clamp(dot(normalize(normal), normalize(away)), 0.0, 1.0);
     float alpha = (mix(0.28, 0.85, rim * rim) + 0.35 * tint) * strength;
-    alpha = min(alpha, 0.95);
+    alpha = min(alpha, 0.95) * over();
     colour = vec4(mix(vec3(0.74, 0.82, 0.93), vec3(0.047, 0.716, 0.456), tint) * alpha, alpha);
 }
 )";
@@ -118,6 +141,9 @@ bool HandDraw::init(int w, int h, unsigned format) {
     glGetProgramiv(program_, GL_LINK_STATUS, &good);
     u_clip_ = glGetUniformLocation(program_, "clip");
     u_eye_ = glGetUniformLocation(program_, "eye");
+    u_window_ = glGetUniformLocation(program_, "window");
+    u_screen_ = glGetUniformLocation(program_, "screen");
+    u_origin_ = glGetUniformLocation(program_, "origin");
 
     // A ball about z, cut at its waist: the far half goes to the bone's other end.
     constexpr int kRound = 16, kHalf = 5;
@@ -174,7 +200,7 @@ bool HandDraw::init(int w, int h, unsigned format) {
     return good && whole;
 }
 
-void HandDraw::draw(unsigned texture, const EyeLook (&eyes)[2], const HandLook (&hands)[2]) {
+void HandDraw::draw(unsigned texture, const EyeLook (&eyes)[2], const HandLook (&hands)[2], const HandWindow& window) {
     Bone bones[2 * kBones];
     int n = 0;
     for (const HandLook& h : hands) {
@@ -203,6 +229,14 @@ void HandDraw::draw(unsigned texture, const EyeLook (&eyes)[2], const HandLook (
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
     if (n) {
         glUseProgram(program_);
+        const Spot& s = window.screen.at;
+        const pointer::Q turn{s.qx, s.qy, s.qz, s.qw};
+        const V3 sx = pointer::rotate(turn, {1, 0, 0}), sy = pointer::rotate(turn, {0, 1, 0}), sz = pointer::rotate(turn, {0, 0, 1});
+        const float axes[9] = {sx.x, sx.y, sx.z, sy.x, sy.y, sy.z, sz.x, sz.y, sz.z};
+        glUniform4f(u_window_, window.on ? window.screen.width * window.across / 2 : 0, window.on ? window.screen.height * window.down / 2 : 0,
+                    window.screen.radius, 0);
+        glUniformMatrix3fv(u_screen_, 1, GL_FALSE, axes);
+        glUniform3f(u_origin_, s.x, s.y, s.z);
         glBindVertexArray(vao_);
         glBindBuffer(GL_ARRAY_BUFFER, buffers_[2]);
         glBufferData(GL_ARRAY_BUFFER, sizeof bones, nullptr, GL_DYNAMIC_DRAW);   // (not waiting for the last frame's)

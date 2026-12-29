@@ -46,6 +46,14 @@ inline Spot moved(Spot s, float right, float up, float back) {
     return s;
 }
 
+// `s`, given in the axes of a head at `x`, `y`, `z` turned by the quaternion `q`, in the space the head is in.
+inline Spot seen_from(const Spot& s, float x, float y, float z, float qx, float qy, float qz, float qw) {
+    const float tx = 2 * (qy * s.z - qz * s.y), ty = 2 * (qz * s.x - qx * s.z), tz = 2 * (qx * s.y - qy * s.x);
+    return {x + s.x + qw * tx + qy * tz - qz * ty, y + s.y + qw * ty + qz * tx - qx * tz, z + s.z + qw * tz + qx * ty - qy * tx,
+            qw * s.qx + qx * s.qw + qy * s.qz - qz * s.qy, qw * s.qy - qx * s.qz + qy * s.qw + qz * s.qx,
+            qw * s.qz + qx * s.qy - qy * s.qx + qz * s.qw, qw * s.qw - qx * s.qx - qy * s.qy - qz * s.qz};
+}
+
 // A screen bent about an upright axis: `curve` 0 is flat, 1 bent round the viewer, every part of it as far as its
 // middle. As wide along the bend as the flat one. Under kFlat there is no telling it from flat, and it is.
 constexpr float kFlat = 0.03f;

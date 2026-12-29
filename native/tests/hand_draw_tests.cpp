@@ -96,9 +96,9 @@ int main(int argc, char** argv) {
             eyes[e].pose.p = {e ? 0.032f : -0.032f, 0, 0};
             eyes[e].left = e ? -0.9f : -1.1f, eyes[e].right = e ? 1.1f : 0.9f, eyes[e].up = 0.9f, eyes[e].down = -1.05f;
         }
-        const auto run = [&](const HandLook& l, const HandLook& r) {
+        const auto run = [&](const HandLook& l, const HandLook& r, const HandWindow& window = {}) {
             const HandLook hands[2] = {l, r};
-            draw.draw(tex, eyes, hands);
+            draw.draw(tex, eyes, hands, window);
             Picture p;
             glBindFramebuffer(GL_FRAMEBUFFER, fbo);
             glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, tex, 0);
@@ -133,6 +133,28 @@ int main(int argc, char** argv) {
         const Picture q = run(dim, HandLook{});
         seen(eyes[0], open.joint[12], x, y);
         check(q.at(0, x, y)[3] < 0.5f * p.at(0, x, y)[3] && q.at(0, x, y)[3] > 0, "a hand whose gestures are ignored is faint");
+        // with the room round the picture: over the picture alone, flat and bent, wherever the head is turned
+        for (const float curve : {0.f, 0.8f})
+            for (const float turn : {0.f, 0.5f}) {
+                HandWindow w{true, {spot(0, 0, 1.2f), 1.2f, 0.7f, curve > 0 ? bend(curve, 1.2f, 1.2f).radius : 0}, 0.5f, 1};
+                const float q[2] = {std::sin(turn / 2), std::cos(turn / 2)};
+                w.screen.at = seen_from(w.screen.at, 0, 0, 0, 0, q[0], 0, q[1]);
+                const Picture c = run(open, shut, w);
+                int in = 0, out = 0, wrong = 0;
+                for (const HandLook* h : {&open, &shut})
+                    for (int e = 0; e < 2; ++e)
+                        for (int j = 0; j < kHandJoints; ++j) {
+                            float u, v;
+                            const bool met = pointed_at(w.screen, eyes[e].pose.p, h->joint[j], u, v);
+                            const float beside = met ? std::fabs(u - 0.5f) - 0.25f : 1;
+                            if (std::fabs(beside) < 0.03f || std::fabs(std::fabs(v - 0.5f) - 0.5f) < 0.05f) continue;   // at its edge
+                            const bool over = beside < 0 && std::fabs(v - 0.5f) < 0.5f;
+                            seen(eyes[e], h->joint[j], x, y);
+                            (over ? in : out)++;
+                            wrong += over != (c.at(e, x, y)[3] > 40);
+                        }
+                check(wrong == 0 && in > 5 && out > 5, "over the picture alone");
+            }
         const Picture none = run(HandLook{}, HandLook{});
         for (size_t i = 0; i < none.px.size(); ++i)
             if (none.px[i]) { check(false, "nothing left of hands not shown"); break; }
